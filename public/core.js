@@ -120,10 +120,26 @@ export function tailor(source, edits) {
 export function tailorDocument(source, kind, value, details) {
   const marker = kind === 'cv' ? 'JOBCRAFT_SUMMARY' : 'JOBCRAFT_LETTER';
   const edits = { company: details.company, applicant: details.applicant, role: details.title };
+  if (kind === 'letter' && !source.includes(marker)) {
+    const recipient = /(^%[^\r\n]*[-]{2,}\s*Recipient\s*[-]{2,}[^\r\n]*\r?\n)[\s\S]*?(?=^%[^\r\n]*[-]{2,}\s*Location and date\b)/m;
+    const subject = /(^%[^\r\n]*[-]{2,}\s*Subject\s*[-]{2,}[^\r\n]*\r?\n)\s*\\textbf\{[^{}]*\}/m;
+    const greeting = /^(?:Dear\s+[^\r\n]+|Sehr geehrte?\s+[^\r\n]+),\s*$/m;
+    const justified = /^(\\begin\{justify\})[\s\S]*?^(\\end\{justify\})/m;
+    if (recipient.test(source) && subject.test(source) && greeting.test(source) && justified.test(source)) {
+      const english = details.language === 'en';
+      const title = english ? `Subject: Application for ${edits.role}` : `Bewerbung als ${edits.role}`;
+      let updated = source
+        .replace(recipient, (_, header) => `${header}\\textbf{${latex(edits.company)}}\\par\n\n`)
+        .replace(subject, (_, header) => `${header}\\textbf{${latex(title)}}`)
+        .replace(greeting, english ? 'Dear Hiring Team,\n' : 'Sehr geehrte Damen und Herren,\n');
+      if (value) updated = updated.replace(justified, (_, open, close) => `${open}\n${latex(value)}\n${close}`);
+      return updated;
+    }
+  }
   if (!value) return tailor(source, edits);
   if (source.includes(marker)) return tailor(source, { ...edits, [kind === 'cv' ? 'summary' : 'letter']: value });
   if (kind === 'cv') {
-    const begin = source.match(/\\makecvtitle\b|\\begin\{document\}/g)?.at(-1);
+    const begin = source.match(/\\makecvtitle\b|\\input\{[^{}]*1_Angaben\}|\\begin\{document\}/g)?.at(-1);
     if (!begin) throw new Error('Add JOBCRAFT_SUMMARY where the summary belongs in this CV.');
     const spot = source.indexOf(begin) + begin.length;
     return tailor(`${source.slice(0, spot)}\n\n${latex(value)}\\par\n${source.slice(spot)}`, edits);

@@ -61,6 +61,20 @@ test('uses the requested document filenames in both languages', () => {
     ['CV_Srikanth.pdf', 'Cover_Letter_Srikanth.pdf', 'Other_Documents_Srikanth.pdf']);
 });
 
+test('updates the recipient, role, salutation and reviewed text in the application letter layout', () => {
+  const original = '% ---------- Recipient ----------\n\\textbf{Old Employer}\\\\\nOld address\n' +
+    '% ---------- Location and date ----------\nDate block\n% ---------- Subject ----------\n' +
+    '\\textbf{Old title}\n\n\\vspace{0.5cm}\n\nDear Old Contact,\n\\vspace{0.2cm}\n' +
+    '\\begin{justify}\nOld body.\n\\end{justify}\nWarm regards\n';
+  const output = tailorDocument(original, 'letter', 'Reviewed body.', { company: 'New & Co', title: 'CAE Engineer', language: 'en' });
+  assert.match(output, /New \\& Co/);
+  assert.match(output, /Application for CAE Engineer/);
+  assert.match(output, /Dear Hiring Team,/);
+  assert.match(output, /Reviewed body/);
+  assert.match(output, /Warm regards/);
+  assert.doesNotMatch(output, /Old /);
+});
+
 function entries(buffer) {
   const result = {};
   let offset = 0;

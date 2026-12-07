@@ -476,6 +476,13 @@ function aiControls() {
   $('cloud-choice').hidden = choice.value !== 'gemini';
   $('draft-ai').disabled = choice.value === 'manual';
 }
+function factsFromCv(doc) {
+  const sections = [...doc.files].filter(([name]) => /(?:erfahrung|experience|kenntnis|skills|studium|education|projec?t).+\.tex$/i.test(name))
+    .map(([, bytes]) => new TextDecoder().decode(bytes));
+  return [...sections, doc.source].join('\n').replace(/(?<!\\)%[^\r\n]*/g, '')
+    .replace(/\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?/g, ' ')
+    .replace(/[{}]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, 4200);
+}
 $('provider').onchange = () => { $('cloud-consent').checked = false; aiControls(); };
 $('draft-ai').onclick = async () => {
   const target = draft();
@@ -484,8 +491,7 @@ $('draft-ai').onclick = async () => {
   const cloudConsent = $('cloud-consent').checked;
   const output = $('draft-status');
   if (provider === 'gemini' && !cloudConsent) { output.textContent = 'Approve sharing for this draft first.'; return; }
-  const masterFacts = target.docs.cv.source.replace(/%[^\r\n]*/g, '').replace(/\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?/g, ' ')
-    .replace(/[{}]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, 3600);
+  const masterFacts = factsFromCv(target.docs.cv);
   const facts = target.facts.trim() || (provider === 'ollama' ? masterFacts : '');
   if (!facts) { output.textContent = 'Import a CV master or enter verified details for the draft.'; return; }
   const control = $('draft-ai');
