@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { applicationPath, documentName, presets, rank, safeLink, shortlist, tailor, tailorDocument } from '../public/core.js';
 import { workbook, zip } from '../public/export.js';
+import { applyReview, portalLinks, portalSource, reviewPlan } from '../public/changes.js';
 import { samples } from './fixtures.mjs';
 
 const crash = { ...presets.crash, skills: 'LS-DYNA, ANSA', years: '4' };
@@ -73,6 +74,43 @@ test('updates the recipient, role, salutation and reviewed text in the applicati
   assert.match(output, /Reviewed body/);
   assert.match(output, /Warm regards/);
   assert.doesNotMatch(output, /Old /);
+});
+
+test('preserves every unchecked region and edits the selected source file only', () => {
+  const letter = '% ---------- Recipient ----------\n\\textbf{Old Employer}\n% ---------- Location and date ----------\nDate\n' +
+    '% ---------- Subject ----------\n\\textbf{Original subject}\n\nDear Old Contact,\n' +
+    '\\begin{justify}\nThe original opening paragraph contains several words to preserve for review.\n\n' +
+    'The second paragraph will remain the same.\n\\end{justify}';
+  const cv = '\\begin{document}\n\\input{Inhalt/1_Angaben}\n\\input{Inhalt/2_Berufserfahrung}\n\\end{document}';
+  const work = '\\item I used LS-DYNA to evaluate the deformation of a vehicle model.\n\\item Another line in the original.';
+  const docs = { cv: { main: 'main.tex', source: cv, files: new Map([['Inhalt/2_Berufserfahrung.tex', Buffer.from(work)]]) },
+    letter: { main: 'main.tex', source: letter, files: new Map() } };
+  const details = { company: 'New & Co', title: 'CAE Engineer', description: 'Crash work with LS-DYNA.', language: 'en' };
+  const plan = reviewPlan(docs, details, presets.crash);
+  const candidate = plan.ai.find(change => change.file === 'Inhalt/2_Berufserfahrung.tex');
+  assert.ok(candidate);
+  const cvOutput = applyReview(docs.cv, [{ ...candidate, after: 'I evaluated deformation using LS-DYNA.' }]);
+  assert.equal(Buffer.from(cvOutput.get('main.tex')).toString(), cv);
+  assert.match(Buffer.from(cvOutput.get(candidate.file)).toString(), /I evaluated deformation using LS-DYNA\.\n\\item Another/);
+  const selected = plan.fixed.filter(change => ['letter:company', 'letter:greeting'].includes(change.id));
+  assert.equal(selected.length, 2);
+  const output = Buffer.from(applyReview(docs.letter, selected).get('main.tex')).toString();
+  assert.match(output, /New \\& Co/);
+  assert.match(output, /Dear Hiring Team/);
+  assert.match(output, /Original subject/);
+  assert.match(output, /The original opening paragraph/);
+  assert.match(docs.letter.source, /Old Employer/);
+  assert.throws(() => applyReview({ ...docs.letter, source: 'Changed source\n' + letter }, selected), /no longer matches/);
+});
+
+test('builds first-party portal shortcuts and labels manually imported ads', () => {
+  const portals = portalLinks({ ...presets.crash, location: 'Stuttgart' }, 'Germany');
+  assert.equal(new URL(portals.ba).searchParams.get('wo'), 'Stuttgart');
+  assert.equal(new URL(portals.ba).searchParams.get('arbeitszeit'), 'vz');
+  assert.equal(new URL(portals.linkedin).searchParams.get('location'), 'Stuttgart, Germany');
+  assert.equal(portalSource('https://www.linkedin.com/jobs/view/123'), 'LinkedIn · Manually Imported');
+  assert.equal(portalSource('https://www.arbeitsagentur.de/jobsuche/jobdetail/123'), 'Arbeitsagentur · Manually Imported');
+  assert.equal(portalSource('https://fake-linkedin.com/job'), 'Manual Import');
 });
 
 function entries(buffer) {

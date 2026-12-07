@@ -1,8 +1,9 @@
-import { applicationPath, brief, documentName, headers, latex, list, presets, safeLink, shortlist, tailor, tailorDocument, tiers } from './core.js';
+import { applicationPath, brief, documentName, headers, latex, list, presets, safeLink, shortlist, tiers } from './core.js';
 import { workbook, zip } from './export.js';
 import { leads } from './research.js';
 import { importWorkbook, unzip, fileSetting } from './import.js';
 import { publicTasks, runSources } from './sources.js';
+import { applyReview, plainLatex, portalLinks, portalSource, projectFiles, reviewPlan } from './changes.js';
 
 const $ = id => document.getElementById(id);
 const make = (tag, text, cls) => {
@@ -32,6 +33,7 @@ let state = { people: [first], activePerson: first.id, activeProfile: first.prof
 try {
   const stored = local ? JSON.parse(localStorage.getItem(storeKey)) : null;
   if (stored?.people?.length) state = stored;
+  if (!local) Object.assign(first, JSON.parse(localStorage.getItem('jobcraft-public-applicant')) || {});
 } catch {
   $('workspace-mode').textContent = 'Browser storage unavailable';
 }
@@ -104,7 +106,9 @@ async function api(path, body) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   } : undefined);
   if (!response.ok) throw new Error((await response.json()).error || 'The local workspace request failed.');
-  return path === 'compile' ? new Uint8Array(await response.arrayBuffer()) : response.json();
+  if (path === 'compile') return new Uint8Array(await response.arrayBuffer());
+  if (path === 'master') return response.blob();
+  return response.json();
 }
 
 function route() {
@@ -133,13 +137,16 @@ function controls() {
     if (field) field.value = value;
   }
   $('live-search').disabled = Boolean(current().pending);
-  $('draft-ai').disabled = $('provider').value === 'manual';
+  $('draft-ai').disabled = false;
   $('description-pdf').disabled = !capabilities.local;
   $('workspace-mode').textContent = capabilities.local ? 'Private local workspace' : 'Public preview';
   $('profile-storage').textContent = local ? 'Searches and tracking are separate for each person and saved in this browser.' :
     'Profiles and tracking in this preview last until you reload or close the tab.';
   $('public-note').hidden = capabilities.local;
-  $('master-settings').hidden = !capabilities.local;
+  $('master-setup-note').hidden = !capabilities.local;
+  const links = portalLinks(selected, countryNames[selected.country]);
+  $('search-linkedin').href = links.linkedin;
+  $('search-ba').href = links.ba;
   const identity = $('identity-form').elements;
   for (const key of ['name', 'fullName', 'preferred']) identity[key].value = person()[key] || '';
 }
@@ -272,7 +279,7 @@ function showImport(job) {
   const form = $('import-form');
   form.reset();
   form.querySelector('.feedback').textContent = '';
-  if (job) for (const key of ['title', 'company', 'location', 'url']) form.elements[key].value = job[key];
+  if (job) for (const key of ['title', 'company', 'location', 'url', 'posted']) form.elements[key].value = job[key] || '';
   form.hidden = false;
   $('import-toggle').setAttribute('aria-expanded', 'true');
   form.elements[job ? 'description' : 'title'].focus();
@@ -291,7 +298,8 @@ $('import-form').onsubmit = event => {
   if (!job.url) { form.querySelector('.feedback').textContent = 'Use a valid HTTP or HTTPS listing address.'; return; }
   const imports = profile().imports;
   const prior = [...current().jobs, ...imports].find(entry => entry.url === job.url);
-  profile().imports = [...imports.filter(entry => entry.url !== job.url), { ...prior, ...job, detail: 'full', source: 'Manual import' }];
+  profile().imports = [...imports.filter(entry => entry.url !== job.url),
+    { ...prior, ...job, posted: job.posted || prior?.posted || '', detail: 'full', source: portalSource(job.url) }];
   try { save(); } catch (error) { form.querySelector('.feedback').textContent = error.message; }
   $('tier-filter').value = String(shortlist([profile().imports.at(-1)], profile()).ranked[0]?.tier ?? 3);
   renderJobs();
@@ -352,11 +360,11 @@ function freshDraft(job, type = 'specific') {
       location: job?.location || '', url: type === 'specific' ? job?.applyUrl || job?.url || '' : '',
       country: selected.country, type, language: selected.language, applicant: person().fullName || '', description: job?.description || ''
     },
-    facts: '', summary: '', letter: '', docs: {
+    facts: '', changes: [], picked: new Set(), reviewMessage: '', docs: {
       cv: documentFromMaster(selected.language, 'cv'),
       letter: documentFromMaster(selected.language, 'letter')
     }, attachments: [], supporting: supporting.get(person().id) || null, jd: null, handedOff: false, approved: false,
-    preferred: person().preferred || '', id: crypto.randomUUID(), stagedId: '', job, selection: {}, revision: 0
+    preferred: person().preferred || '', id: crypto.randomUUID(), stagedId: '', job, revision: 0
   };
 }
 function draft() {
@@ -370,8 +378,12 @@ function openApplication(job, type) {
   drafts.set(profile().id, freshDraft(job, type));
   renderDraft();
   location.hash = 'application';
-  const item = draft();
-  if (item.details.description && item.docs.cv.source && item.docs.letter.source && capabilities.ollama) {
+  maybeSuggest(draft());
+}
+
+function maybeSuggest(item) {
+  if (item.details.description && item.details.company && item.details.title && (item.docs.cv.source || item.docs.letter.source) &&
+      capabilities.ollama && !item.pendingReview && $('provider').value !== 'gemini') {
     $('provider').value = 'ollama';
     aiControls();
     $('draft-ai').click();
@@ -410,10 +422,11 @@ function renderBrief() {
 function renderDraft() {
   const item = draft();
   for (const [name, value] of Object.entries(item.details)) appForm.elements[name].value = value;
-  for (const name of ['facts', 'summary', 'letter']) $(name).value = item[name];
+  $('facts').value = item.facts;
   $('documents').replaceChildren(documentEditor('cv', 'CV'), documentEditor('letter', 'Cover letter'));
-  $('choose-summary').checked = Boolean(item.selection.summary);
-  $('choose-letter').checked = Boolean(item.selection.letter);
+  renderMasterPreviews();
+  if (!item.reviewed) refreshReview(item);
+  else renderReview(item);
   $('batch-status').textContent = '';
   $('compile-selected').disabled = !capabilities.local;
   $('open-final').hidden = true;
@@ -422,7 +435,6 @@ function renderDraft() {
   if (item.job?.url) listing.append(external('Source Listing ↗', item.job.url));
   if (item.job) addTranslation(listing, item.job);
   $('cloud-consent').checked = false;
-  $('draft-status').textContent = '';
   $('attachments').value = '';
   renderAttachments();
   recordForm.reset();
@@ -439,12 +451,13 @@ function renderAttachments(message = '') {
 appForm.addEventListener('input', () => {
   const item = draft();
   const updated = appFields();
-  if (['company', 'title', 'location', 'description'].some(key => updated[key] !== item.details[key])) {
+  const previous = item.details;
+  if (['company', 'title', 'location', 'description'].some(key => updated[key] !== previous[key])) {
     item.jd = null;
     renderAttachments();
   }
-  if (['company', 'title', 'language', 'applicant'].some(key => updated[key] !== item.details[key])) {
-    if (updated.language !== item.details.language) {
+  if (['company', 'title', 'language', 'applicant'].some(key => updated[key] !== previous[key])) {
+    if (updated.language !== previous.language) {
       item.docs.cv = documentFromMaster(updated.language, 'cv');
       item.docs.letter = documentFromMaster(updated.language, 'letter');
     } else {
@@ -455,67 +468,203 @@ appForm.addEventListener('input', () => {
   }
   item.details = updated;
   changeDraft(item);
+  if (updated.language !== previous.language) renderMasterPreviews();
+  if (['company', 'title', 'description', 'language', 'applicant'].some(key => updated[key] !== previous[key])) {
+    item.reviewed = false;
+    clearTimeout(reviewTimer);
+    reviewTimer = setTimeout(() => { if (draft() === item) refreshReview(item); }, 350);
+  }
   renderBrief();
 });
 appForm.onsubmit = event => event.preventDefault();
-for (const name of ['facts', 'summary', 'letter']) {
-  $(name).addEventListener('input', () => {
-    draft()[name] = $(name).value;
-    changeDraft();
-  });
-}
-$('choose-summary').onchange = () => { draft().selection.summary = $('choose-summary').checked; changeDraft(); };
-$('choose-letter').onchange = () => { draft().selection.letter = $('choose-letter').checked; changeDraft(); };
+$('facts').oninput = () => { draft().facts = $('facts').value; changeDraft(); };
+let reviewTimer;
 function aiControls() {
   const choice = $('provider');
   const previous = choice.value;
-  choice.replaceChildren(option('Manual review', 'manual'));
+  choice.replaceChildren(option('Local Rules', 'manual'));
   if (capabilities.ollama) choice.append(option('Ollama (local)', 'ollama'));
   if (capabilities.gemini) choice.append(option('Gemini (cloud)', 'gemini'));
   if ([...choice.options].some(entry => entry.value === previous)) choice.value = previous;
   $('cloud-choice').hidden = choice.value !== 'gemini';
-  $('draft-ai').disabled = choice.value === 'manual';
+  $('draft-ai').disabled = Boolean(draft().pendingReview);
 }
 function factsFromCv(doc) {
-  const sections = [...doc.files].filter(([name]) => /(?:erfahrung|experience|kenntnis|skills|studium|education|projec?t).+\.tex$/i.test(name))
+  const sections = [...projectFiles(doc)].filter(([name]) => /(?:erfahrung|experience|kenntnis|skills|studium|education|projec?t)/i.test(name) && name.endsWith('.tex'))
     .map(([, bytes]) => new TextDecoder().decode(bytes));
-  return [...sections, doc.source].join('\n').replace(/(?<!\\)%[^\r\n]*/g, '')
-    .replace(/\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?/g, ' ')
-    .replace(/[{}]/g, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, 4200);
+  return plainLatex((sections.length ? sections : [doc.source]).join('\n').replace(/(?<!\\)%[^\r\n]*/g, '')).slice(0, 4200);
 }
 $('provider').onchange = () => { $('cloud-consent').checked = false; aiControls(); };
+
+function renderMasterPreviews() {
+  const owner = person();
+  const target = draft();
+  const language = target.details.language;
+  $('master-previews').replaceChildren(...Object.entries(target.docs).map(([type, working]) => {
+    const key = `${type}_${language}`;
+    const title = masterLabels[key];
+    const master = masters.get(masterKey(owner.id, language, type));
+    const doc = master || working;
+    const panel = make('article', '', 'card form');
+    panel.append(make('h3', title));
+    const url = masterLink(owner, key);
+    if (url) panel.append(external('Open Overleaf Project ↗', url));
+    if (doc.main && doc.source) {
+      panel.append(make('p', master ? `Saved master · ${doc.files.size} source files` : 'LaTeX loaded for this application.', 'muted'));
+      const preview = make('details');
+      const entry = make('select');
+      const files = projectFiles(doc);
+      for (const name of files.keys()) if (name.endsWith('.tex')) entry.append(option(name, name));
+      entry.value = doc.main;
+      const code = make('pre', doc.source, 'source-preview');
+      entry.onchange = () => { code.textContent = new TextDecoder().decode(files.get(entry.value)); };
+      preview.append(make('summary', 'View LaTeX Source'), field('Source File', entry), code);
+      panel.append(preview);
+      if (capabilities.local) {
+        const pdf = make('div');
+        let pdfUrl;
+        panel.append(button('Preview Master PDF', async () => {
+          if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+          pdf.replaceChildren();
+          try {
+            const bytes = await compileFiles(doc.main, files);
+            const previewUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+            pdfUrl = previewUrl;
+            const frame = Object.assign(make('iframe', '', 'pdf-preview'), { src: pdfUrl, title: `${title} PDF preview` });
+            const link = Object.assign(make('a', 'Download Master PDF'), { href: pdfUrl, download: `Master_${docName(type, target)}` });
+            pdf.append(link, frame);
+            setTimeout(() => URL.revokeObjectURL(previewUrl), 300000);
+          } catch (error) { pdf.append(make('p', error.message, 'feedback')); }
+        }), pdf);
+      }
+    } else {
+      panel.append(make('p', capabilities.local ? 'Import this source ZIP to see the master and review changes.' :
+        'Open your private workspace to load your master.', 'muted'));
+      if (capabilities.local) {
+        const file = fileInput('.zip,application/zip');
+        file.onchange = async () => {
+          if (!file.files[0]) return;
+          try {
+            const item = await importMasterFor(owner, key, file.files[0]);
+            if (draft() !== target) return;
+            target.docs[type] = { files: new Map(item.files), main: item.main, source: item.source, pdf: null };
+            changeDraft(target);
+            refreshDocumentPanels();
+            refreshReview(target);
+            maybeSuggest(target);
+          } catch (error) { panel.append(make('p', error.message, 'feedback')); }
+        };
+        panel.append(field('Import Source ZIP', file));
+      } else panel.append(external('Open Private Workspace ↗', 'http://127.0.0.1:4173/'));
+    }
+    return panel;
+  }));
+}
+
+function renderReview(target) {
+  $('draft-status').textContent = target.reviewMessage;
+  const groups = [['cv', 'CV Changes'], ['letter', 'Cover Letter Changes']];
+  $('change-list').replaceChildren(...groups.map(([kind, heading]) => {
+    const section = make('section', '', 'review-group');
+    section.append(make('h3', heading));
+    const entries = target.changes.filter(change => change.kind === kind);
+    if (!entries.length) section.append(make('p', target.docs[kind].source ?
+      'No safe automatic change was identified for this document. Try the assistant or review the source.' :
+      'Import this document’s master above to see suggested changes.', 'muted'));
+    for (const change of entries) {
+      const card = make('div', '', 'card form review-card');
+      const checkbox = Object.assign(make('input'), { type: 'checkbox', checked: target.picked.has(change.id) });
+      checkbox.onchange = () => {
+        if (checkbox.checked) target.picked.add(change.id);
+        else target.picked.delete(change.id);
+        target.docs[kind].pdf = null;
+        const download = $('documents').children[kind === 'cv' ? 0 : 1]?.querySelector('[data-pdf-download]');
+        if (download) download.disabled = true;
+        changeDraft(target);
+      };
+      const label = make('label', '', 'checkbox');
+      label.append(checkbox, make('strong', change.title));
+      const proposed = Object.assign(make('textarea'), { value: change.after, rows: 3, maxLength: 2200 });
+      proposed.oninput = () => {
+        change.after = proposed.value;
+        if (checkbox.checked) {
+          target.docs[kind].pdf = null;
+          const download = $('documents').children[kind === 'cv' ? 0 : 1]?.querySelector('[data-pdf-download]');
+          if (download) download.disabled = true;
+          changeDraft(target);
+        }
+      };
+      const original = make('div', '', 'review-before');
+      original.append(make('strong', 'Original'), make('p', change.before || 'New text at this location.'));
+      card.append(label, make('p', change.reason, 'muted'), original, field('Proposed Text', proposed), make('p', change.file, 'muted'));
+      section.append(card);
+    }
+    return section;
+  }));
+}
+
+function refreshReview(target) {
+  const plan = reviewPlan(target.docs, target.details, profile());
+  let invalidated = false;
+  for (const change of target.changes) if (target.picked.has(change.id)) {
+    target.docs[change.kind].pdf = null;
+    invalidated = true;
+  }
+  target.changes = plan.fixed;
+  target.picked.clear();
+  target.reviewed = true;
+  if (invalidated) {
+    $('documents').replaceChildren(documentEditor('cv', 'CV'), documentEditor('letter', 'Cover Letter'));
+    changeDraft(target);
+  }
+  target.reviewMessage = !target.details.title || !target.details.company ? 'Select a listing or enter its company and role to see suggestions.' :
+    plan.fixed.length ? 'Review the original and proposed text. Only checked changes will be applied.' :
+    'No suggestions yet. Load the relevant masters and add the job description.';
+  renderReview(target);
+  return plan;
+}
+
 $('draft-ai').onclick = async () => {
   const target = draft();
-  const revision = target.revision;
+  if (target.pendingReview) return;
   const provider = $('provider').value;
   const cloudConsent = $('cloud-consent').checked;
-  const output = $('draft-status');
-  if (provider === 'gemini' && !cloudConsent) { output.textContent = 'Approve sharing for this draft first.'; return; }
-  const masterFacts = factsFromCv(target.docs.cv);
-  const facts = target.facts.trim() || (provider === 'ollama' ? masterFacts : '');
-  if (!facts) { output.textContent = 'Import a CV master or enter verified details for the draft.'; return; }
-  const control = $('draft-ai');
-  control.disabled = true;
+  if (provider === 'gemini' && !cloudConsent) { $('draft-status').textContent = 'Approve sharing for these suggestions first.'; return; }
+  const plan = refreshReview(target);
+  if (provider === 'manual' || !plan.ai.length || !target.details.description.trim()) return;
+  const revision = target.revision;
+  const facts = [target.facts.trim(), factsFromCv(target.docs.cv)].filter(Boolean).join('\n').slice(0, 4500);
+  target.pendingReview = true;
+  aiControls();
   $('cloud-consent').checked = false;
-  output.textContent = 'Generating a draft for review…';
+  $('draft-status').textContent = 'Looking for further edits. The initial suggestions are ready to review.';
   try {
-    const result = await progress('Suggesting Application Changes', 45, () => api('draft', {
-      provider, cloudConsent, facts, language: target.details.language, company: target.details.company,
-      role: target.details.title, description: target.details.description
+    const result = await progress('Suggesting Application Changes', 45, () => api('suggest', {
+      provider, cloudConsent, facts, ...target.details, role: target.details.title,
+      slots: plan.ai.map(({ title, before }) => ({ title, before }))
     }));
-    if (target.revision !== revision || draft() !== target) {
-      if (draft() === target) output.textContent = 'Materials changed while drafting. Generate a new draft for the current details.';
-      return;
+    if (target.revision !== revision || draft() !== target) return;
+    const suggestions = new Map(target.changes.map(change => [change.id, change]));
+    for (const proposal of result.proposals) {
+      const slot = plan.ai[proposal.id];
+      if (slot) suggestions.set(slot.id, { ...slot, after: proposal.after, reason: proposal.reason });
     }
-    target.summary = $('summary').value = result.summary;
-    target.letter = $('letter').value = result.letter;
-    target.selection = {};
-    $('choose-summary').checked = false;
-    $('choose-letter').checked = false;
-    changeDraft(target);
-    output.textContent = 'Review the wording and verify every factual claim before compiling.';
-  } catch (error) { if (draft() === target) output.textContent = error.message; }
-  finally { aiControls(); }
+    target.changes = [...suggestions.values()];
+    target.reviewMessage = target.changes.length ?
+      'Review the wording and check only the edits you want to apply.' : 'The assistant found no safe edits for these masters.';
+    renderReview(target);
+  } catch (error) {
+    if (draft() === target && target.revision === revision) {
+      target.reviewMessage = `${error.message} Any local suggestions are still available.`;
+      renderReview(target);
+    }
+  } finally {
+    target.pendingReview = false;
+    if (draft() === target) {
+      if (target.revision !== revision) $('draft-status').textContent = target.reviewMessage;
+      aiControls();
+    }
+  }
 };
 
 const genericTex = body => [
@@ -575,29 +724,18 @@ function documentEditor(type, title) {
   message.setAttribute('role', 'status');
   let entryRead = 0;
   const pdfButton = button('Download PDF', () => download(new Blob([doc.pdf], { type: 'application/pdf' }), docName(type, target)));
-  const compileButton = button('Compile PDF', async () => {
-    if (!doc.main || !doc.source.trim()) { message.textContent = 'Import or create a LaTeX entry file first.'; return; }
-    const revision = target.revision;
-    compileButton.disabled = true;
-    message.textContent = 'Compiling with Tectonic…';
-    try {
-      const files = new Map(doc.files);
-      files.set(doc.main, utf8.encode(doc.source));
-      const pdf = await compileFiles(doc.main, files);
-      if (revision !== target.revision) { message.textContent = 'Materials changed. Compile again to use the current version.'; return; }
-      doc.pdf = pdf;
-      changeDraft(target);
-      message.textContent = 'PDF compiled. Download and review it.';
-    } catch (error) { message.textContent = error.message; }
-    finally { compileButton.disabled = !capabilities.local; pdfButton.disabled = !doc.pdf; }
-  });
-  compileButton.disabled = !capabilities.local;
+  pdfButton.dataset.pdfDownload = '';
   pdfButton.disabled = !doc.pdf;
 
   function invalidate() {
     doc.pdf = null;
+    delete doc.compiledFiles;
     pdfButton.disabled = true;
     changeDraft(target);
+    if (draft() === target) {
+      renderMasterPreviews();
+      refreshReview(target);
+    }
   }
   function entryOptions() {
     const options = [...doc.files.keys()].filter(name => name.toLowerCase().endsWith('.tex'));
@@ -610,7 +748,6 @@ function documentEditor(type, title) {
     doc.files = files;
     doc.main = main;
     doc.source = source.value = contents;
-    delete doc.appliedBase;
     invalidate();
     entryOptions();
   }
@@ -643,15 +780,19 @@ function documentEditor(type, title) {
   source.oninput = () => {
     if (!doc.main) { doc.main = 'main.tex'; doc.files.set(doc.main, new Uint8Array()); entryOptions(); }
     doc.source = source.value;
-    delete doc.appliedBase;
     invalidate();
   };
   pdfFile.onchange = async () => {
+    if (target.changes.some(change => change.kind === type && target.picked.has(change.id))) {
+      message.textContent = 'Compile the checked changes or clear them before attaching a pre-made PDF.';
+      return;
+    }
     const revision = target.revision;
     try {
       const pdf = await progress('Reading Application PDF', 3, () => readPdf(pdfFile.files[0]));
       if (revision !== target.revision) { message.textContent = 'Materials changed. Select the current PDF again.'; return; }
       doc.pdf = pdf;
+      delete doc.compiledFiles;
       pdfButton.disabled = false;
       changeDraft(target);
       message.textContent = 'PDF attached.';
@@ -663,36 +804,36 @@ function documentEditor(type, title) {
     source.setRangeText(marker, source.selectionStart, source.selectionEnd, 'end');
     source.oninput();
     source.focus();
-  }), button('Insert tailored text', () => {
-    const patched = tailor(source.value, { ...target.details, role: target.details.title, summary: target.summary, letter: target.letter });
-    if (patched === source.value) { message.textContent = 'Add a marker to the source and enter the tailored text first.'; return; }
-    source.value = patched;
-    source.oninput();
-    message.textContent = 'Tailored text inserted. Review it in the source, then compile.';
   }));
   if (type === 'letter') editActions.append(button('Use letter template', () => {
     if (doc.source && !confirm('Replace the cover-letter project with the included template?')) return;
     setProject(new Map([['main.tex', new Uint8Array()]]), 'main.tex', letterSeed(target.details.language));
   }));
   const masterActions = make('div', '', 'actions');
-  masterActions.append(button('Save as session master', () => {
+  const saveMaster = button('Save As Master', async () => {
     if (!doc.main || !doc.source.trim()) { message.textContent = 'Import or enter the master LaTeX first.'; return; }
     const key = masterKey(ownerId, target.details.language, type);
-    if (masters.has(key) && !confirm('Replace the saved session master for this language?')) return;
-    masters.set(key, { files: new Map(doc.files), main: doc.main, source: doc.source });
-    message.textContent = 'Master saved for this person and language until this tab closes.';
-  }), button('Load session master', () => {
+    if (masters.has(key) && !confirm('Replace the saved master for this language?')) return;
+    const item = { files: projectFiles(doc), main: doc.main, source: doc.source };
+    try {
+      await fileSetting(key, item, true);
+      masters.set(key, item);
+      renderMasterPreviews();
+      message.textContent = 'Master saved for this person and language.';
+    } catch (error) { message.textContent = error.message; }
+  });
+  saveMaster.disabled = !capabilities.local;
+  masterActions.append(saveMaster, button('Load Saved Master', () => {
     const master = masters.get(masterKey(ownerId, target.details.language, type));
-    if (!master) { message.textContent = 'There is no session master for this person and language.'; return; }
+    if (!master) { message.textContent = 'There is no saved master for this person and language.'; return; }
     if (doc.source && !confirm('Replace the current project with the saved session master?')) return;
     setProject(new Map(master.files), master.main, master.source);
     message.textContent = 'Master loaded as a working copy.';
   }));
   const actions = make('div', '', 'actions');
-  actions.append(compileButton, pdfButton, button('Download project ZIP', () => {
+  actions.append(pdfButton, button('Download Project ZIP', () => {
     if (!doc.main || !doc.source.trim()) { message.textContent = 'Import or enter LaTeX first.'; return; }
-    const files = new Map(doc.files);
-    files.set(doc.main, utf8.encode(doc.source));
+    const files = doc.pdf && doc.compiledFiles ? doc.compiledFiles : projectFiles(doc);
     download(zip([...files]), `JobCraft_${type}_${target.details.language.toUpperCase()}.zip`);
   }));
   wrapper.append(field('Overleaf project folder', folder), field('Single .tex file', sourceFile),
@@ -711,36 +852,35 @@ $('compile-selected').onclick = async () => {
   const revision = target.revision;
   const control = $('compile-selected');
   const status = $('batch-status');
-  const selection = target.selection;
+  const selection = target.changes.filter(change => target.picked.has(change.id));
   control.disabled = true;
   try {
     status.textContent = 'Preparing application PDFs…';
     const updated = [];
     for (const [type, doc] of Object.entries(target.docs)) {
-      const key = type === 'cv' ? 'summary' : 'letter';
-      if (doc.pdf && !selection[key] && !doc.appliedBase) continue;
-      if (!doc.main || !doc.source) throw new Error(`Import the ${type === 'cv' ? 'CV' : 'cover letter'} master for this language first.`);
-      if (selection[key] && !target[key].trim()) throw new Error(`Enter or generate a ${key} before selecting it.`);
-      const original = doc.appliedBase ?? doc.source;
-      const source = tailorDocument(original, type, selection[key] ? target[key] : '', target.details);
-      if (/JOBCRAFT_(SUMMARY|LETTER|COMPANY|ROLE|APPLICANT)/.test(source)) {
-        throw new Error(`The ${type === 'cv' ? 'CV' : 'cover letter'} has an unfilled marker. Select the corresponding suggestion or edit the source.`);
+      const changes = selection.filter(change => change.kind === type);
+      if (doc.pdf && !changes.length) continue;
+      if (!doc.main || !doc.source) continue;
+      if (changes.some(change => !change.after.trim())) throw new Error('Enter replacement text for each checked change.');
+      const files = applyReview(doc, changes);
+      if ([...files].some(([name, bytes]) => name.endsWith('.tex') && /JOBCRAFT_(SUMMARY|LETTER|COMPANY|ROLE|APPLICANT)/.test(new TextDecoder().decode(bytes)))) {
+        throw new Error(`The ${type === 'cv' ? 'CV' : 'cover letter'} has an unfilled marker. Check the corresponding edit or update the source.`);
       }
-      const files = new Map(doc.files);
-      files.set(doc.main, utf8.encode(source));
-      updated.push({ doc, source, original, pdf: await compileFiles(doc.main, files) });
+      updated.push({ doc, files, pdf: await compileFiles(doc.main, files) });
       if (target !== draft() || target.revision !== revision) throw new Error('The application changed during compilation. Run it again.');
     }
     let jd = target.jd;
     if (!jd && target.details.description.trim()) jd = await compileDescription(target);
     if (target !== draft() || target.revision !== revision) throw new Error('The application changed during compilation. Run it again.');
-    for (const result of updated) Object.assign(result.doc, { source: result.source, pdf: result.pdf, appliedBase: result.original });
+    for (const result of updated) Object.assign(result.doc, { pdf: result.pdf, compiledFiles: result.files });
     target.jd = jd;
     changeDraft(target);
     $('documents').replaceChildren(documentEditor('cv', 'CV'), documentEditor('letter', 'cover letter'));
     renderAttachments();
-    status.textContent = `${docName('cv', target)} and ${docName('letter', target)} are ready. Review them before opening the employer portal.`;
-    if (capabilities.archive) {
+    const ready = Object.entries(target.docs).filter(([, doc]) => doc.pdf).map(([type]) => docName(type, target));
+    status.textContent = ready.length ? `${ready.join(' and ')} ready. ${selection.length} checked changes applied.` :
+      'Load a CV or cover-letter master to compile its PDF.';
+    if (ready.length === 2 && capabilities.archive) {
       try {
         const { folder } = await saveDraftFolder(target);
         if (target === draft()) status.textContent += ` Draft folder: ${folder}`;
@@ -1027,17 +1167,39 @@ function setMasterOnIdleDraft(owner, type, language, master) {
     const item = drafts.get(search.id);
     if (!item || item.details.language !== language || item.docs[type].source || item.docs[type].pdf) continue;
     item.docs[type] = { files: new Map(master.files), main: master.main, source: master.source, pdf: null };
+    item.reviewed = false;
   }
 }
 function refreshDocumentPanels() {
   $('documents').replaceChildren(documentEditor('cv', 'CV'), documentEditor('letter', 'Cover Letter'));
+  renderMasterPreviews();
   renderAttachments();
 }
+async function importMasterFor(owner, key, file) {
+  const files = await progress(`Importing ${masterLabels[key]}`, 6, () => unzip(file, 16 * 1024 * 1024));
+  if (files.size > 100) throw new Error('This LaTeX project contains more than 100 files.');
+  const tex = [...files.keys()].filter(name => name.endsWith('.tex'));
+  const main = tex.find(name => name === 'main.tex') || tex.find(name => /(?:^|\/)main\.tex$/.test(name)) ||
+    tex.find(name => /\\documentclass\b/.test(new TextDecoder().decode(files.get(name)))) || tex[0];
+  if (!main) throw new Error('This Overleaf ZIP has no LaTeX entry file.');
+  const item = { files, main, source: new TextDecoder().decode(files.get(main)) };
+  const id = masterId(owner, key);
+  await fileSetting(id, item, true);
+  const [type, language] = key.split('_');
+  masters.set(id, item);
+  setMasterOnIdleDraft(owner, type, language, item);
+  return item;
+}
+
 async function loadPrivateFiles() {
   await progress('Loading Private Master Documents', 3, () => Promise.all(state.people.map(async owner => {
       await Promise.all(Object.keys(masterLabels).map(async key => {
         const id = masterId(owner, key);
         const item = await fileSetting(id);
+        if (!item && owner.configured) {
+          const localZip = await api('master', { key }).catch(() => null);
+          if (localZip) await importMasterFor(owner, key, localZip);
+        }
         if (!item) return;
         const [type, language] = key.split('_');
         masters.set(id, item);
@@ -1057,6 +1219,10 @@ async function loadPrivateFiles() {
 function renderMasterSettings() {
   const owner = person();
   const feedback = $('master-feedback');
+  if (!capabilities.local) {
+    $('master-files').replaceChildren(external('Open Private Workspace For Master Documents ↗', 'http://127.0.0.1:4173/'));
+    return;
+  }
   const items = Object.entries(masterLabels).map(([key, label]) => {
     const id = masterId(owner, key);
     const master = masters.get(id);
@@ -1097,19 +1263,10 @@ function renderMasterSettings() {
     input.onchange = async () => {
       if (!input.files[0]) return;
       try {
-        const files = await progress(`Importing ${label}`, 6, () => unzip(input.files[0], 16 * 1024 * 1024));
-        if (files.size > 100) throw new Error('This LaTeX project contains more than 100 files.');
-        const tex = [...files.keys()].filter(name => name.endsWith('.tex'));
-        const main = tex.find(name => name === 'main.tex') || tex.find(name => /(?:^|\/)main\.tex$/.test(name)) ||
-          tex.find(name => /\\documentclass\b/.test(new TextDecoder().decode(files.get(name)))) || tex[0];
-        if (!main) throw new Error('This Overleaf ZIP has no LaTeX entry file.');
-        const item = { files, main, source: new TextDecoder().decode(files.get(main)) };
-        await fileSetting(id, item, true);
-        const [type, language] = key.split('_');
-        masters.set(id, item);
-        setMasterOnIdleDraft(owner, type, language, item);
+        await importMasterFor(owner, key, input.files[0]);
         if (person() === owner) {
           refreshDocumentPanels();
+          refreshReview(draft());
           renderMasterSettings();
           feedback.textContent = `${label} saved. JobCraft will load it for new applications.`;
         }
@@ -1152,15 +1309,27 @@ $('identity-form').onsubmit = event => {
   event.preventDefault();
   const values = data(event.currentTarget);
   const owner = person();
+  const previous = owner.fullName || '';
   Object.assign(owner, values);
   try {
     save();
-    if (!draft().details.company) drafts.delete(profile().id);
+    if (!local) localStorage.setItem('jobcraft-public-applicant', JSON.stringify(values));
+    syncApplicant(owner, previous);
     controls();
     renderDraft();
     $('master-feedback').textContent = 'Applicant saved.';
   } catch (error) { $('master-feedback').textContent = error.message; }
 };
+
+function syncApplicant(owner, previous = '') {
+  for (const search of owner.profiles) {
+    const item = drafts.get(search.id);
+    if (!item) continue;
+    if (!item.details.applicant || item.details.applicant === previous) item.details.applicant = owner.fullName || '';
+    item.preferred = owner.preferred || '';
+    item.reviewed = false;
+  }
+}
 
 function switchContext() {
   try { save(); } catch (error) { alert(error.message); }
@@ -1171,7 +1340,7 @@ function switchContext() {
   renderDraft();
   renderCompanies();
   renderTracker();
-  if (capabilities.local) renderMasterSettings();
+  renderMasterSettings();
 }
 $('person-select').onchange = () => {
   state.activePerson = $('person-select').value;
@@ -1219,20 +1388,25 @@ controls();
 renderDraft();
 renderJobs();
 route();
+renderMasterSettings();
 if (local) api('status').then(async result => {
   capabilities = result;
   const configured = result.applicant;
-  if (configured?.preferred && !state.people.some(owner => owner.configured)) {
-    const owner = state.people[0];
-    if (owner.name === 'Personal workspace') {
-      Object.assign(owner, { name: configured.preferred, preferred: configured.preferred, fullName: configured.name, configured: true });
-    } else {
-      const seeded = Object.assign(newPerson(configured.preferred), { preferred: configured.preferred, fullName: configured.name, configured: true });
-      state.people.unshift(seeded);
-      state.activePerson = seeded.id;
-      state.activeProfile = seeded.profiles[0].id;
+  if (configured?.preferred) {
+    let owner = state.people.find(entry => entry.configured) || state.people.find(entry =>
+      [entry.name, entry.preferred].some(name => name?.toLowerCase() === configured.preferred.toLowerCase()));
+    if (!owner && state.people[0].name === 'Personal workspace') owner = state.people[0];
+    if (!owner) {
+      owner = newPerson(configured.preferred);
+      state.people.unshift(owner);
+      state.activePerson = owner.id;
+      state.activeProfile = owner.profiles[0].id;
     }
-    if (!draft().details.company) drafts.delete(profile().id);
+    if (owner.name === 'Personal workspace') owner.name = configured.preferred;
+    owner.configured = true;
+    owner.preferred ||= configured.preferred;
+    owner.fullName ||= configured.name;
+    syncApplicant(owner);
     save();
   }
   for (const owner of state.people) for (const search of owner.profiles) search.smartBoards ??= 'ALTEN, BoschGroup';
@@ -1241,5 +1415,6 @@ if (local) api('status').then(async result => {
   try { await loadPrivateFiles(); } catch (error) { $('master-feedback').textContent = error.message; }
   renderDraft();
   renderMasterSettings();
+  if (location.hash === '#application') maybeSuggest(draft());
   if (Number(profile().refresh)) liveSearch();
 }).catch(error => { $('result-status').textContent = error.message; });

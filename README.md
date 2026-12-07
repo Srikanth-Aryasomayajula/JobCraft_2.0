@@ -1,4 +1,4 @@
-# JobCraft 2.0
+# JobCraft 2.0 · v0.0.2
 
 The [published website](https://srikanth-aryasomayajula.github.io/JobCraft_2.0/) searches public job feeds directly from the browser. Choose a search profile, click **Search Live Jobs**, and open a listing’s **Keyword And Description Matches**. The match percentage represents rule-based fit. Source dates appear as posted, updated, or unavailable according to the provider’s metadata.
 
@@ -17,6 +17,8 @@ The launcher uses `Documents\Applications` by default, based on the Windows Docu
 
 Search results depend on advertised vacancies and which sources are available. Add a listing manually when a portal has no authorized feed. The shortlist is capped by profile. For German descriptions, **Translate Into English** uses the browser’s local Translator API when available, or configured local Ollama. Some browsers require downloading the translation model first. Prepared applications keep the original job description. Run automatic refresh by selecting a refresh interval in Profiles and keeping the tab open.
 
+**Search LinkedIn** and **Search Arbeitsagentur** open keyword searches for your selected profile. Use **Add A Listing** to bring over the URL, description, and posting date for ranking. LinkedIn requires authorization for automated collection. The Bundesagentur für Arbeit's documented third-party distribution uses its HR-BA-XML cooperation model. These sources appear as manually imported listings when added through JobCraft. [LinkedIn's automation policy](https://www.linkedin.com/help/recruiter/answer/a1341387) · [Bundesagentur HR-BA-XML](https://www.arbeitsagentur.de/unternehmen/arbeitskraefte/hr-ba-xml-schnittstelle)
+
 ## Set Up Masters Once
 
 1. Open **Profiles → Applicant And Master Documents** in the private workspace.
@@ -25,8 +27,8 @@ Search results depend on advertised vacancies and which sources are available. A
 
 ## Prepare And Record An Application
 
-1. Select **Prepare Application** on a result. JobCraft fills in the role, company, location, source, application link, description, and your applicant name, then loads the language-appropriate masters. With Ollama configured, it drafts suggestions using text from the CV master unless you provide verified facts. Review the suggestions before selecting them.
-2. Tick the CV and/or letter changes you want and click **Compile Application PDFs**. JobCraft works on local copies of the LaTeX projects and compiles the chosen wording, along with a job-description PDF. The master project stays intact. A custom CV can use `JOBCRAFT_SUMMARY` at the intended location. Custom letters can use `JOBCRAFT_LETTER` for the text body, `JOBCRAFT_COMPANY`, `JOBCRAFT_ROLE`, and `JOBCRAFT_APPLICANT` for the corresponding fields. Standard LaTeX opening/closing commands also identify supported letter body boundaries. If the letter layout is ambiguous, mark the body once in the master.
+1. Select **Prepare Application** on a result. JobCraft fills in the listing details and the selected profile’s saved full name. **Master Documents** shows both language-specific masters, when available. Choose **View LaTeX Source** to inspect an individual file or **Preview Master PDF** to typeset the original.
+2. Compare **Original** and **Proposed Text** in the separate CV and cover-letter sections. With Ollama enabled, you can get additional CV bullet or summary edits and letter paragraph edits grounded in the saved CV and any verified facts you add. Check the edits you want and select **Apply Checked Changes And Compile PDFs**. JobCraft applies those changes to application copies, preserves unchecked text, and keeps both master projects intact. You can download the edited source ZIPs from the document panels. For a custom layout, text markers such as `JOBCRAFT_SUMMARY` and `JOBCRAFT_LETTER` identify otherwise ambiguous areas.
 3. JobCraft saves the compiled PDFs to a draft folder when folder saving is enabled on Windows. The CV is `Lebenslauf_<PreferredName>.pdf` or `CV_<PreferredName>.pdf`. The letter is `Anschreiben_<PreferredName>.pdf` or `Cover_Letter_<PreferredName>.pdf`. A combined supporting PDF is `Weiteren-Unterlagen_<PreferredName>.pdf` or `Other_Documents_<PreferredName>.pdf`.
 4. Approve the handoff and click **Open Employer Portal**. Complete the portal steps and upload your PDFs. Return to JobCraft, confirm that you submitted, enter the actual application date, and attach the employer’s confirmation PDF if available. The tracker distinguishes an applicant-reported submission from one with a confirmation attachment.
 5. The final archive uses the actual date and the matching `Applications/Specific Positions`, `Applications/Unsolicited`, or `Applications/Outside Germany` folder. Windows opens the saved folder. The ZIP export works as a fallback whenever direct folder saving is unavailable.

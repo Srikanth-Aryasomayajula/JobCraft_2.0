@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.smartrecruiters.com https://boards-api.greenhouse.io https://backend.aiploya.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.smartrecruiters.com https://boards-api.greenhouse.io https://backend.aiploya.com; frame-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="theme-color" content="#111522">
   <title>JobCraft 2.0</title>
   <link rel="stylesheet" href="./public/styles.css">
@@ -20,7 +20,7 @@
       <a href="#tracker"><span aria-hidden="true">▦</span> Application Tracker</a>
       <a href="#profiles"><span aria-hidden="true">☷</span> Profiles</a>
     </nav>
-    <div class="workspace"><span class="workspace-dot"></span><span id="workspace-mode">Checking workspace</span></div>
+    <div class="workspace"><span class="workspace-dot"></span><span id="workspace-mode">Checking workspace</span><small>v0.0.2</small></div>
   </aside>
   <main>
     <header class="topbar">
@@ -28,7 +28,7 @@
       <div class="context"><label>Person <select id="person-select"></select></label><label>Search Profile <select id="profile-select"></select></label><button id="theme" class="secondary" type="button">Light Theme</button></div>
     </header>
     <div class="content">
-      <p id="public-note" class="notice" hidden>Live search works here. Open <strong>Start JobCraft.cmd</strong> from the JobCraft folder on Windows for private masters, drafting and saving PDFs. <a href="https://github.com/Srikanth-Aryasomayajula/JobCraft_2.0#open-the-private-workspace" target="_blank" rel="noopener noreferrer">Windows setup ↗</a></p>
+      <p id="public-note" class="notice" hidden>Live search works here. <a href="http://127.0.0.1:4173/">Open Your Private Workspace</a> for your applicant name, Overleaf masters, and PDF compilation. If it is closed, double-click <strong>Start JobCraft.cmd</strong>.</p>
       <div id="operations" class="operations" hidden aria-label="Background Tasks"></div>
       <section id="discovery" class="view">
         <div class="hero">
@@ -40,6 +40,12 @@
           </div>
           <div class="hero-art" aria-hidden="true"><i></i><i></i><i></i></div>
         </div>
+        <div class="card form portal-search">
+          <h2>Search Additional Portals</h2>
+          <div class="actions"><a class="portal-link" id="search-linkedin" target="_blank" rel="noopener noreferrer">Search LinkedIn ↗</a>
+          <a class="portal-link" id="search-ba" target="_blank" rel="noopener noreferrer">Search Arbeitsagentur ↗</a></div>
+          <p>These links open the selected profile’s search on each portal. Use Add A Listing to rank an ad you find there.</p>
+        </div>
         <div class="search-panel">
           <div><h2>Shortlist</h2><p id="result-status" role="status" aria-live="polite"></p></div>
           <div class="actions"><label class="inline">Tier <select id="tier-filter"><option value="shortlist">Shortlist</option><option value="0">Apply first</option><option value="1">Worth reviewing</option><option value="2">Stretch match</option><option value="3">Archive</option></select></label><button id="import-toggle" class="secondary" aria-expanded="false">Add a listing</button></div>
@@ -49,6 +55,7 @@
           <h3>Add a listing or replace an excerpt</h3>
           <div class="columns"><label>Role<input name="title" required maxlength="200"></label><label>Company<input name="company" required maxlength="150"></label>
           <label>Location<input name="location" required maxlength="140"></label><label>Listing or application URL<input name="url" required type="url"></label></div>
+          <label>Posting Date (Optional)<input name="posted" type="date"></label>
           <label>Full job description<textarea name="description" rows="5" required maxlength="18000"></textarea></label>
           <div class="actions"><button>Rank listing</button><button type="button" class="secondary" id="import-cancel">Cancel</button></div>
           <p class="feedback" role="status"></p>
@@ -84,19 +91,21 @@
           <div id="application-listing"></div>
         </form>
         <div class="card form">
+          <h2>Master Documents</h2>
+          <p>Review the saved LaTeX source for this language. Each proposal below shows the original text and the change before it is applied to an application copy.</p>
+          <div class="columns" id="master-previews"></div>
+        </div>
+        <div class="card form">
           <h2>Suggested Changes</h2>
-          <label>Verified experience and motivation<textarea id="facts" rows="3" maxlength="4500" placeholder="Include relevant tools, projects and results you can substantiate."></textarea></label>
+          <details><summary>Additional Verified Facts (Optional)</summary><label>Experience and motivation<textarea id="facts" rows="3" maxlength="4500" placeholder="Add relevant facts that are missing from your masters."></textarea></label></details>
           <div class="actions">
-            <label class="inline">Assistant <select id="provider"><option value="manual">Manual review</option></select></label>
+            <label class="inline">Assistant <select id="provider"><option value="manual">Local Rules</option></select></label>
             <button type="button" id="draft-ai" class="secondary" disabled>Suggest Changes</button>
           </div>
-          <label class="checkbox" id="cloud-choice" hidden><input id="cloud-consent" type="checkbox"> Share the facts above and the job description with Gemini for this draft. <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">Gemini data use</a></label>
+          <label class="checkbox" id="cloud-choice" hidden><input id="cloud-consent" type="checkbox"> Share the facts, selected master text, and job description with Gemini for these suggestions. <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">Gemini data use</a></label>
           <p id="draft-status" class="feedback" role="status"></p>
-          <label class="checkbox"><input type="checkbox" id="choose-summary"> Apply Suggested CV Summary</label>
-          <label>CV summary<textarea id="summary" rows="3" maxlength="1100"></textarea></label>
-          <label class="checkbox"><input type="checkbox" id="choose-letter"> Apply Suggested Cover Letter Body</label>
-          <label>Cover letter body<textarea id="letter" rows="7" maxlength="4500"></textarea></label>
-          <div class="actions"><button id="compile-selected" type="button">Compile Application PDFs</button><span id="batch-status" class="feedback" role="status"></span></div>
+          <div id="change-list" class="list"></div>
+          <div class="actions"><button id="compile-selected" type="button">Apply Checked Changes And Compile PDFs</button><span id="batch-status" class="feedback" role="status"></span></div>
         </div>
         <div class="card form">
           <h2>LaTeX projects and PDFs</h2>
@@ -134,14 +143,14 @@
           <form id="person-form" class="card form"><h2>Add person</h2><label>Name<input name="name" required maxlength="60"></label><div class="actions"><button>Add person</button></div></form>
           <form id="profile-form" class="card form"><h2>Add search profile</h2><label>Starting point<select name="preset"><option value="crash">Crash / CAE · Full-time</option><option value="cad">CAD · Freelance / Part-time</option><option value="custom">Custom keywords</option></select></label><div class="actions"><button>Add search profile</button></div></form>
         </div>
-        <div id="master-settings" class="card form" hidden>
+        <div id="master-settings" class="card form">
           <h2>Applicant And Master Documents</h2>
           <form id="identity-form" class="form"><div class="columns">
             <label>Profile Name<input name="name" required maxlength="60"></label>
             <label>Full Name<input name="fullName" maxlength="160"></label>
             <label>Preferred Name For Filenames<input name="preferred" maxlength="60"></label>
           </div><div class="actions"><button>Save Applicant</button></div></form>
-          <p>Download each project as a source ZIP from Overleaf and select it here once. Your master projects and supporting PDF stay in this browser’s private workspace.</p>
+          <p id="master-setup-note">Download each project as a source ZIP from Overleaf and select it here once. Your master projects and supporting PDF stay in this browser’s private workspace.</p>
           <div id="master-files" class="columns"></div>
           <p id="master-feedback" class="feedback" role="status"></p>
         </div>
