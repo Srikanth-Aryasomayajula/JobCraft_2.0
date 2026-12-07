@@ -49,6 +49,7 @@ const sections = { discovery: 'Job discovery', companies: 'Company research', ap
 let capabilities = { local: false, jooble: [], ollama: false, gemini: false };
 const searches = new Map();
 const drafts = new Map();
+const masters = new Map();
 const appForm = $('application-form');
 const recordForm = $('record-form');
 const current = () => searches.get(profile().id) || { jobs: [], message: '', sources: [] };
@@ -244,6 +245,11 @@ $('company-form').onsubmit = event => {
   renderCompanies();
 };
 
+const masterKey = (personId, language, type) => `${personId}/${language}/${type}`;
+function documentFromMaster(language, type) {
+  const master = masters.get(masterKey(person().id, language, type));
+  return { files: new Map(master?.files), main: master?.main || '', source: master?.source || '', pdf: null };
+}
 function freshDraft(job, type = 'specific') {
   const selected = profile();
   return {
@@ -253,8 +259,8 @@ function freshDraft(job, type = 'specific') {
       country: selected.country, type, language: selected.language, applicant: '', description: job?.description || ''
     },
     facts: '', summary: '', letter: '', docs: {
-      cv: { files: new Map(), main: '', source: '', pdf: null },
-      letter: { files: new Map(), main: '', source: '', pdf: null }
+      cv: documentFromMaster(selected.language, 'cv'),
+      letter: documentFromMaster(selected.language, 'letter')
     }, attachments: [], jd: null, handedOff: false, approved: false, sample: sampleUrl(job?.url),
     revision: 0
   };
@@ -425,6 +431,7 @@ const docName = (type, language) => type === 'cv' ? `CV_${language.toUpperCase()
 function documentEditor(type, title) {
   const target = draft();
   const doc = target.docs[type];
+  const ownerId = person().id;
   const wrapper = make('div', '', 'card form');
   const sourceFile = fileInput('.tex');
   const folder = fileInput('', true);
@@ -533,13 +540,29 @@ function documentEditor(type, title) {
     if (doc.source && !confirm('Replace the cover-letter project with the included template?')) return;
     setProject(new Map([['main.tex', new Uint8Array()]]), 'main.tex', letterSeed(target.details.language));
   }));
+  const masterActions = make('div', '', 'actions');
+  masterActions.append(button('Save as session master', () => {
+    if (!doc.main || !doc.source.trim()) { message.textContent = 'Import or enter the master LaTeX first.'; return; }
+    const key = masterKey(ownerId, target.details.language, type);
+    if (masters.has(key) && !confirm('Replace the saved session master for this language?')) return;
+    masters.set(key, { files: new Map(doc.files), main: doc.main, source: doc.source });
+    message.textContent = 'Master saved for this person and language until this tab closes.';
+  }), button('Load session master', () => {
+    const master = masters.get(masterKey(ownerId, target.details.language, type));
+    if (!master) { message.textContent = 'There is no session master for this person and language.'; return; }
+    if (doc.source && !confirm('Replace the current project with the saved session master?')) return;
+    setProject(new Map(master.files), master.main, master.source);
+    message.textContent = 'Master loaded as a working copy.';
+  }));
   const actions = make('div', '', 'actions');
-  actions.append(compileButton, pdfButton, button('Download edited .tex', () => {
-    if (doc.source) download(new Blob([doc.source], { type: 'text/plain' }), doc.main?.split('/').pop() || 'main.tex');
-    else message.textContent = 'Import or enter LaTeX first.';
+  actions.append(compileButton, pdfButton, button('Download project ZIP', () => {
+    if (!doc.main || !doc.source.trim()) { message.textContent = 'Import or enter LaTeX first.'; return; }
+    const files = new Map(doc.files);
+    files.set(doc.main, utf8.encode(doc.source));
+    download(zip([...files]), `JobCraft_${type}_${target.details.language.toUpperCase()}.zip`);
   }));
   wrapper.append(make('h3', title), field('Overleaf project folder', folder), field('Single .tex file', sourceFile),
-    field('Main .tex file', entry), field('LaTeX source', source), editActions, actions, field('Or attach a ready PDF', pdfFile), message);
+    field('Main .tex file', entry), field('LaTeX source', source), masterActions, editActions, actions, field('Or attach a ready PDF', pdfFile), message);
   entryOptions();
   return wrapper;
 }

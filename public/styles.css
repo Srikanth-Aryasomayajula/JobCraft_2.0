@@ -23,6 +23,8 @@ button.secondary{color:#27375c;background:#fff;border-color:#cdd8ea}
 .topbar{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.8rem clamp(1rem,3vw,2.4rem);background:#fff;border-bottom:1px solid var(--line);font-size:.88rem;font-weight:650}
 .context,.actions{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
 .context label,.inline{display:flex;align-items:center;gap:.45rem}
+.context label{min-width:0;white-space:nowrap}
+.context select{max-width:19rem}
 .content{max-width:1250px;margin:auto;padding:clamp(1rem,3vw,2.4rem)}
 .hero{background:linear-gradient(112deg,#192751,#283e85);color:white;position:relative;overflow:hidden;border-radius:17px;padding:clamp(1.3rem,4vw,2.75rem);isolation:isolate}
 .hero-body{position:relative;z-index:1}
