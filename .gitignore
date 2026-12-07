@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+Applications/
+node_modules/
+*.log
