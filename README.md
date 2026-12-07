@@ -1,63 +1,42 @@
 # JobCraft 2.0
 
-JobCraft helps prepare and track job applications. It starts with two editable German searches, one for full-time crash and CAE roles and one for freelance or part-time CAD work. You can also create a search for other keywords, countries, and applicants.
+The [published website](https://srikanth-aryasomayajula.github.io/JobCraft_2.0/) searches public job feeds directly from the browser. Choose a search profile, click **Search Live Jobs**, and open a listing’s **Keyword And Description Matches**. The match percentage represents rule-based fit. Source dates appear as posted, updated, or unavailable according to the provider’s metadata.
 
-The [GitHub Pages site](https://srikanth-aryasomayajula.github.io/JobCraft_2.0/) is a public preview with fictional listings, manual imports, ranking, company research, and browser-side exports. Preview data lasts until the tab reloads. Run the private workspace for live discovery, LaTeX compilation, optional AI, and saved profiles and tracker rows.
+## Open the private workspace
 
-## Run the private workspace
+On Windows, download or clone the repository once, extract it if necessary, and double-click **Start JobCraft.cmd**. The launcher starts the private service and opens JobCraft in your default browser. It requires Node.js 22 or later. PDF compilation requires [Tectonic](https://tectonic-typesetting.github.io/book/latest/installation/) on PATH or the executable location set in the private `.env` file. First-time compilation can take longer while Tectonic downloads packages. Ollama drafting and translation require a running local Ollama installation with a configured model. Developer startup is also available with `npm start`.
 
-1. Install Node.js 22 or later. For PDF compilation, install [Tectonic](https://tectonic-typesetting.github.io/book/latest/installation/) and add it to your PATH, or set its executable path in `.env`. The first compilation needs internet access to cache LaTeX resources. If you have a compatible local bundle, set `TECTONIC_BUNDLE` to its path.
-2. Clone this repository, then run `npm start` from its folder. No npm dependencies need to be installed.
-3. Open [the local workspace](http://127.0.0.1:4173). The app listens only on this computer and uses that exact address. For a different port, set `JOBCRAFT_PORT` before starting.
-4. Copy `.env.example` to `.env` and restart the app when changing provider settings.
+The launcher uses `Documents\Applications` by default, based on the Windows Documents location. If you already have an Applications folder elsewhere, set `JOBCRAFT_ARCHIVE_ROOT` to that folder in `.env`. The service listens only on `127.0.0.1:4173`. Keep `.env`, source ZIPs and application folders private. Personal defaults and Overleaf project links belong in `.env`, never in the published site.
 
-Profiles are separate sets of data in the local browser. Use separate OS accounts or browser profiles if different people need privacy from one another. Live results, uploaded projects, drafts, and PDFs stay in tab memory until you download or close them. Imported job descriptions, company evidence, search settings, and tracker rows are saved in that browser. Keep `.env`, the exported archives, and your master documents private.
+## Search and Translate
 
-## Search and prospect
+- **Greenhouse** searches selected employer boards through its [public Job Board API](https://developers.greenhouse.io/job-board.html).
+- **SmartRecruiters** searches the public ALTEN and Bosch boards by default, then retrieves relevant descriptions and published dates. You can edit the employer tokens in Profiles. [Public Posting API](https://developers.smartrecruiters.com/docs/posting-api)
+- **Aiploya** provides a public syndicated feed for Germany, Austria and Switzerland. [Public job feed](https://aiploya.com/en/job-board-api)
+- **Jooble** adds regional coverage in the private workspace with a country-specific API key such as `JOOBLE_KEY_DE`. It supplies excerpts for ranking and the option to add the full description. [Jooble REST API](https://jooblehelpcenter.freshdesk.com/en/support/solutions/articles/60001448238-rest-api-documentation)
 
-- **Jooble** searches regional job listings through the [official REST API](https://jooblehelpcenter.freshdesk.com/en/support/solutions/articles/60001448238-rest-api-documentation). Obtain a regional key and set its variable, such as `JOOBLE_KEY_DE` for Germany or `JOOBLE_KEY_GB` for the United Kingdom. A request searches up to five query variants. The local process caps calls at 40 per country per UTC day. Jooble returns excerpts. Open the source listing and paste the full description to reevaluate the match.
-- **Greenhouse** searches selected employers through the [public Job Board API](https://developers.greenhouse.io/job-board.html). Enter board tokens in the search profile. The crash preset includes the Isar Aerospace board for adjacent engineering roles. Scan employers' own boards and verify location and current availability on each source listing. The search reports an error for each unavailable source and still shows results from sources that succeeded.
-- **Manual imports** work for any listing you are permitted to use. Supply its public link and complete description. Use the listing form to replace an API excerpt with the full description.
-- **Company research** groups companies from matching job ads, includes sourced examples for German crash work, and lets you add public career histories such as conference biographies with a source and role. Use the public search link for discovery and add relevant evidence yourself. A career-history lead can indicate past work or client relationships and should be checked against the employer’s current career page.
+Search results depend on advertised vacancies and which sources are available. Add a listing manually when a portal has no authorized feed. The shortlist is capped by profile. For German descriptions, **Translate Into English** uses the browser’s local Translator API when available, or configured local Ollama. Some browsers require downloading the translation model first. Prepared applications keep the original job description. Run automatic refresh by selecting a refresh interval in Profiles and keeping the tab open.
 
-Add your actual skills, experience, and German proficiency under **Profiles**. Each match explains what it found in the title and description, including contract or language concerns and evidence gaps. Higher tiers require more support. The shortlist is capped, and the archive can be opened separately. Optional refresh repeats the selected profile’s live search while the app tab stays open. It uses no background service after the tab closes.
+## Set Up Masters Once
 
-## Prepare and record an application
+1. Open **Profiles → Applicant And Master Documents** in the private workspace.
+2. Open each Overleaf project and select **File → Download as source (.zip)**. Upload the four source ZIPs into their corresponding slots in JobCraft. Pick the appropriate main `.tex` file if the app selected a different one. Overleaf requires access to the project. JobCraft uses the exported source and keeps master files in private browser storage. [Overleaf export guide](https://docs.overleaf.com/managing-projects-and-files/downloading-a-project)
+3. Upload your combined **Supporting PDF**. Set your full name and preferred filename name in the applicant settings. You can replace masters or the supporting PDF later.
 
-1. Start from a listing or a company lead, or open **Application studio** directly. Check the recipient, type, country, link, and job description.
-2. Download your own Overleaf project as source, unzip it locally, then select the extracted folder in the CV or letter editor. Choose the same main file as in Overleaf. For a self-contained document, upload a single `.tex` file. Use **Save as session master** before tailoring to reuse a clean copy for this person and document language while the tab remains open. JobCraft keeps the original files unchanged and can export the complete edited project as a ZIP. The included cover letter template works while you prepare a master letter.
-3. Write or review a German B2 or English CV summary and letter body using your verified experience. Put `JOBCRAFT_SUMMARY` or `JOBCRAFT_LETTER` in the relevant part of your LaTeX source and click **Insert tailored text**. The letter template also supports `JOBCRAFT_APPLICANT`, `JOBCRAFT_COMPANY`, and `JOBCRAFT_ROLE`. Insert markers as plain text in the body of the document. Review the result and compile it using Tectonic. Projects that require shell escape, proprietary system fonts, or another TeX engine can be compiled separately and attached as ready PDFs.
-4. Attach supporting PDFs such as `Zeugnisse.pdf` and compile or attach the job description PDF. Download and review the CV and cover letter. You can export a draft pack anytime.
-5. Explicitly approve the handoff and open the employer page. Complete fields, attach the documents, and submit on the employer’s site. JobCraft has no authorized employer credential for direct portal autofill or submission. Changes to the application revoke its current handoff approval.
-6. Once the employer confirms receipt, attach the confirmation PDF and enter the actual application date. JobCraft records **Confirmation attached**, based on the PDF supplied by the applicant, and offers the application ZIP. Extract it into your chosen parent folder. JobCraft does not confirm the document’s authenticity with the employer.
+## Prepare And Record An Application
 
-The ZIP uses the requested structure, with `Company_DDMMYY` below the relevant folder.
+1. Select **Prepare Application** on a result. JobCraft fills in the role, company, location, source, application link, description, and your applicant name, then loads the language-appropriate masters. With Ollama configured, it drafts suggestions using text from the CV master unless you provide verified facts. Review the suggestions before selecting them.
+2. Tick the CV and/or letter changes you want and click **Compile Application PDFs**. JobCraft works on local copies of the LaTeX projects and compiles the chosen wording, along with a job-description PDF. The master project stays intact. A custom CV can use `JOBCRAFT_SUMMARY` at the intended location. Custom letters can use `JOBCRAFT_LETTER` for the text body, `JOBCRAFT_COMPANY`, `JOBCRAFT_ROLE`, and `JOBCRAFT_APPLICANT` for the corresponding fields. Standard LaTeX opening/closing commands also identify supported letter body boundaries. If the letter layout is ambiguous, mark the body once in the master.
+3. JobCraft saves the compiled PDFs to a draft folder when folder saving is enabled on Windows. The CV is `Lebenslauf_<PreferredName>.pdf` or `CV_<PreferredName>.pdf`. The letter is `Anschreiben_<PreferredName>.pdf` or `Cover_Letter_<PreferredName>.pdf`. A combined supporting PDF is `Weiteren-Unterlagen_<PreferredName>.pdf` or `Other_Documents_<PreferredName>.pdf`.
+4. Approve the handoff and click **Open Employer Portal**. Complete the portal steps and upload your PDFs. Return to JobCraft, confirm that you submitted, enter the actual application date, and attach the employer’s confirmation PDF if available. The tracker distinguishes an applicant-reported submission from one with a confirmation attachment.
+5. The final archive uses the actual date and the matching `Applications/Specific Positions`, `Applications/Unsolicited`, or `Applications/Outside Germany` folder. Windows opens the saved folder. The ZIP export works as a fallback whenever direct folder saving is unavailable.
 
-```text
-Applications/
-├── Specific Positions/
-│   └── ExampleAutomotive_071226/
-│       ├── CV_DE.pdf
-│       ├── Anschreiben_DE.pdf
-│       ├── Zeugnisse.pdf
-│       ├── Stellenbeschreibung.pdf
-│       ├── Application_Details.json
-│       └── Submission_Confirmation.pdf
-├── Unsolicited/
-└── Outside Germany/
-    ├── Specific Positions/
-    └── Unsolicited/
-```
+## Import And Export Excel
 
-The tracker exports the selected person’s rows as an Excel workbook with the columns **Category, Company, Location, Description, Link, Status, Applied on, Comments**. Status and comments are editable in the app. Download the workbook whenever you need a snapshot. The app does not open or modify an existing Excel file.
+In **Application Tracker**, click **Upload Excel (.xlsx)** and choose your existing workbook. A worksheet must contain **Category, Company, Location, Description, Link, Status, Applied on, Comments**. JobCraft appends records to the active person, skips duplicates, and leaves the original workbook intact. **Download Excel (.xlsx)** exports the combined tracker. Use the private workspace for persistence across browser sessions.
 
-## Optional AI drafting
+## Provider Settings And Tests
 
-- **Ollama** runs on your computer. Start [Ollama](https://docs.ollama.com/api/generate), install a suitable model, and set `OLLAMA_MODEL`. The default endpoint is its loopback server.
-- **Gemini** is opt-in. Configure `JOBCRAFT_GEMINI_KEY` and `JOBCRAFT_GEMINI_MODEL` using a free-tier project with billing disabled. Check [model availability and data usage](https://ai.google.dev/gemini-api/docs/pricing) before enabling it. An explicit checkbox authorizes sharing the facts, company, role, and job description for one draft. Master files, attachments, and applicant name fields are not sent by the assistant.
+Copy `.env.example` to `.env` if you need to configure providers or an alternate archive location. Local Ollama is optional. Gemini requires individual consent before sending application facts to a free-tier project. Configure its key and model only with the provider’s billing and data policies understood. [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
 
-The app defaults to manual editing. Drafting limits per call and a local UTC-day cap (`AI_DAILY_LIMIT`, default 8, max 20) bound requests while the process runs. The cap resets on restart. The app cannot detect your cloud project's billing status. Review all AI text and verify each factual claim before compiling.
-
-## Test
-
-Run `npm test` for the ranking, paths, exports, and local API checks. To exercise compilation with a multi-file LaTeX project, set `JOBCRAFT_TEST_PDF=1` before running the same command. Open the finished PDF to review line wrapping, fonts, and page count before sending any application.
+Run `npm test` for ranking, document names, safe LaTeX changes, ZIP/Excel exports, and local API checks. Set `JOBCRAFT_TEST_PDF=1` to exercise actual Tectonic compilation.

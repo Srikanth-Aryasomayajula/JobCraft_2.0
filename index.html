@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
-  <meta name="theme-color" content="#141c36">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.smartrecruiters.com https://boards-api.greenhouse.io https://backend.aiploya.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="theme-color" content="#111522">
   <title>JobCraft 2.0</title>
   <link rel="stylesheet" href="./public/styles.css">
   <script type="module" src="./public/app.js"></script>
@@ -14,28 +14,29 @@
   <aside class="sidebar">
     <a class="brand" href="#discovery"><span class="brand-mark" aria-hidden="true">J</span><span>JobCraft <small>2.0</small></span></a>
     <nav aria-label="Workspace">
-      <a href="#discovery"><span aria-hidden="true">⌕</span> Job discovery</a>
-      <a href="#companies"><span aria-hidden="true">◇</span> Company research</a>
-      <a href="#application"><span aria-hidden="true">▤</span> Application studio</a>
-      <a href="#tracker"><span aria-hidden="true">▦</span> Application tracker</a>
+      <a href="#discovery"><span aria-hidden="true">⌕</span> Job Discovery</a>
+      <a href="#companies"><span aria-hidden="true">◇</span> Company Research</a>
+      <a href="#application"><span aria-hidden="true">▤</span> Application Studio</a>
+      <a href="#tracker"><span aria-hidden="true">▦</span> Application Tracker</a>
       <a href="#profiles"><span aria-hidden="true">☷</span> Profiles</a>
     </nav>
     <div class="workspace"><span class="workspace-dot"></span><span id="workspace-mode">Checking workspace</span></div>
   </aside>
   <main>
     <header class="topbar">
-      <span id="breadcrumb">Job discovery</span>
-      <div class="context"><label>Person <select id="person-select"></select></label><label>Search profile <select id="profile-select"></select></label></div>
+      <span id="breadcrumb">Job Discovery</span>
+      <div class="context"><label>Person <select id="person-select"></select></label><label>Search Profile <select id="profile-select"></select></label><button id="theme" class="secondary" type="button">Light Theme</button></div>
     </header>
     <div class="content">
-      <p id="public-note" class="notice" hidden>Start the <a href="https://github.com/Srikanth-Aryasomayajula/JobCraft_2.0#run-the-private-workspace" target="_blank" rel="noopener">local workspace</a> for live discovery, AI drafting and PDF compilation.</p>
+      <p id="public-note" class="notice" hidden>Live search works here. Open <strong>Start JobCraft.cmd</strong> from the JobCraft folder on Windows for private masters, drafting and saving PDFs. <a href="https://github.com/Srikanth-Aryasomayajula/JobCraft_2.0#open-the-private-workspace" target="_blank" rel="noopener noreferrer">Windows setup ↗</a></p>
+      <div id="operations" class="operations" hidden aria-label="Background Tasks"></div>
       <section id="discovery" class="view">
         <div class="hero">
           <div class="hero-body">
             <p class="eyebrow">Search workspace</p>
-            <h1>Job discovery</h1>
+            <h1>Job Discovery</h1>
             <p id="profile-caption"></p>
-            <div class="actions"><button id="live-search">Search live jobs</button><button id="load-example" class="secondary">Load sample jobs</button></div>
+            <div class="actions"><button id="live-search">Search Live Jobs</button></div>
           </div>
           <div class="hero-art" aria-hidden="true"><i></i><i></i><i></i></div>
         </div>
@@ -55,7 +56,7 @@
         <div id="jobs" class="list"></div>
       </section>
       <section id="companies" class="view" hidden>
-        <div class="page-head"><p class="eyebrow">Search workspace</p><h1>Company research</h1><p>Find employers through relevant listings and public career-history evidence.</p></div>
+        <div class="page-head"><p class="eyebrow">Search workspace</p><h1>Company Research</h1><p>Find employers through relevant listings and public career-history evidence.</p></div>
         <form id="company-form" class="card form">
           <h2>Add evidence</h2>
           <div class="columns"><label>Company<input name="company" required maxlength="150"></label><label>Evidence type<select name="kind"><option>Public career history</option><option>Employer job ad</option><option>Employer careers page</option></select></label></div>
@@ -67,7 +68,7 @@
         <div id="company-list" class="list"></div>
       </section>
       <section id="application" class="view" hidden>
-        <div class="page-head"><p class="eyebrow">Documents and submission</p><h1>Application studio</h1><p>Tailor your documents, approve the handoff and record the actual submission date.</p></div>
+        <div class="page-head"><p class="eyebrow">Documents and submission</p><h1>Application Studio</h1><p>Review suggested edits, compile your PDFs and open the employer portal.</p></div>
         <form id="application-form" class="card form">
           <h2>Application details</h2>
           <div class="columns">
@@ -80,22 +81,26 @@
           </div>
           <label>Job description<textarea name="description" rows="5" maxlength="18000"></textarea></label>
           <div id="job-brief"></div>
+          <div id="application-listing"></div>
         </form>
         <div class="card form">
-          <h2>Tailored writing</h2>
+          <h2>Suggested Changes</h2>
           <label>Verified experience and motivation<textarea id="facts" rows="3" maxlength="4500" placeholder="Include relevant tools, projects and results you can substantiate."></textarea></label>
           <div class="actions">
             <label class="inline">Assistant <select id="provider"><option value="manual">Manual review</option></select></label>
-            <button type="button" id="draft-ai" class="secondary" disabled>Generate draft</button>
+            <button type="button" id="draft-ai" class="secondary" disabled>Suggest Changes</button>
           </div>
           <label class="checkbox" id="cloud-choice" hidden><input id="cloud-consent" type="checkbox"> Share the facts above and the job description with Gemini for this draft. <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">Gemini data use</a></label>
           <p id="draft-status" class="feedback" role="status"></p>
+          <label class="checkbox"><input type="checkbox" id="choose-summary"> Apply Suggested CV Summary</label>
           <label>CV summary<textarea id="summary" rows="3" maxlength="1100"></textarea></label>
+          <label class="checkbox"><input type="checkbox" id="choose-letter"> Apply Suggested Cover Letter Body</label>
           <label>Cover letter body<textarea id="letter" rows="7" maxlength="4500"></textarea></label>
+          <div class="actions"><button id="compile-selected" type="button">Compile Application PDFs</button><span id="batch-status" class="feedback" role="status"></span></div>
         </div>
         <div class="card form">
           <h2>LaTeX projects and PDFs</h2>
-          <p>Unzip each Overleaf export first. Import a project folder or a single .tex file. Use the marker buttons to place tailored plain text, or edit the LaTeX directly. Import projects you trust.</p>
+          <p>Import your source ZIPs once under Profiles. JobCraft loads the CV and cover letter for the selected language. Expand an editor to review or adjust the LaTeX.</p>
           <div class="columns" id="documents"></div>
           <label>Supporting PDFs <small>Certificates, references and other attachments. Use Zeugnisse.pdf for a combined certificate file.</small><input type="file" id="attachments" accept="application/pdf,.pdf" multiple></label>
           <div class="actions"><button type="button" id="description-pdf" class="secondary">Compile job description PDF</button><span id="description-status" class="feedback" role="status"></span></div>
@@ -104,21 +109,23 @@
           <h2>Approval and handoff</h2>
           <p>Review your PDFs and destination. After you approve, JobCraft can open the employer page for you to complete and submit the application.</p>
           <label class="checkbox"><input type="checkbox" id="approval"> I approve handing off this application to the employer website.</label>
-          <div class="actions"><button id="handoff" disabled>Open employer page</button><button id="draft-pack" class="secondary">Download draft pack</button></div>
+          <div class="actions"><button id="handoff" disabled>Open Employer Portal</button><button id="save-folder" class="secondary" hidden>Save And Open Draft Folder</button><button id="draft-pack" class="secondary">Download Draft ZIP</button></div>
           <p id="handoff-status" class="feedback" role="status"></p>
         </div>
         <form id="record-form" class="card form">
           <h2>Record submission</h2>
-          <p>Use the actual submission date and attach a confirmation PDF from the employer or portal.</p>
-          <div class="columns"><label>Applied on<input type="date" name="date" required></label><label>Submission confirmation PDF<input type="file" name="proof" accept="application/pdf,.pdf" required></label></div>
+          <p>Confirm that you submitted the application and enter the actual date. Add the employer’s confirmation PDF if available.</p>
+          <label class="checkbox"><input type="checkbox" name="submitted" required> I Submitted This Application</label>
+          <div class="columns"><label>Applied on<input type="date" name="date" required></label><label>Submission confirmation PDF<input type="file" name="proof" accept="application/pdf,.pdf"></label></div>
           <label>Comments<textarea name="comments" rows="2" maxlength="2000"></textarea></label>
-          <div class="actions"><button>Record and download application ZIP</button></div>
+          <div class="actions"><button>Record Application</button><button type="button" id="open-final" class="secondary" hidden>Open Application Folder</button></div>
           <p class="feedback" role="status"></p>
         </form>
       </section>
       <section id="tracker" class="view" hidden>
-        <div class="page-head"><p class="eyebrow">Application history</p><h1>Application tracker</h1><p>Review the selected person’s records and export the eight-column Excel sheet.</p></div>
-        <div class="actions"><button id="export-tracker">Download Excel (.xlsx)</button></div>
+        <div class="page-head"><p class="eyebrow">Application history</p><h1>Application Tracker</h1><p>Import your existing tracker once and keep using the same eight Excel columns.</p></div>
+        <div class="actions"><button id="export-tracker">Download Excel (.xlsx)</button><button id="import-tracker" class="secondary">Upload Excel (.xlsx)</button><input id="tracker-file" type="file" accept=".xlsx" hidden></div>
+        <p id="tracker-feedback" class="feedback" role="status"></p>
         <div id="tracker-list" class="table-wrap"></div>
       </section>
       <section id="profiles" class="view" hidden>
@@ -126,6 +133,17 @@
         <div class="columns">
           <form id="person-form" class="card form"><h2>Add person</h2><label>Name<input name="name" required maxlength="60"></label><div class="actions"><button>Add person</button></div></form>
           <form id="profile-form" class="card form"><h2>Add search profile</h2><label>Starting point<select name="preset"><option value="crash">Crash / CAE · Full-time</option><option value="cad">CAD · Freelance / Part-time</option><option value="custom">Custom keywords</option></select></label><div class="actions"><button>Add search profile</button></div></form>
+        </div>
+        <div id="master-settings" class="card form" hidden>
+          <h2>Applicant And Master Documents</h2>
+          <form id="identity-form" class="form"><div class="columns">
+            <label>Profile Name<input name="name" required maxlength="60"></label>
+            <label>Full Name<input name="fullName" maxlength="160"></label>
+            <label>Preferred Name For Filenames<input name="preferred" maxlength="60"></label>
+          </div><div class="actions"><button>Save Applicant</button></div></form>
+          <p>Download each project as a source ZIP from Overleaf and select it here once. Your master projects and supporting PDF stay in this browser’s private workspace.</p>
+          <div id="master-files" class="columns"></div>
+          <p id="master-feedback" class="feedback" role="status"></p>
         </div>
         <form id="settings-form" class="card form">
           <h2>Edit selected search</h2>
@@ -144,6 +162,7 @@
           <label>Core role keywords for top-tier matches<input name="core" maxlength="500"></label>
           <label>Verified skills (comma-separated)<input name="skills" maxlength="1000"></label>
           <label>Public Greenhouse employer board tokens (comma-separated)<input name="boards" maxlength="400"></label>
+          <label>Public SmartRecruiters employer tokens (comma-separated)<input name="smartBoards" maxlength="400"></label>
           <div class="actions"><button>Save search profile</button></div>
           <p class="feedback" role="status"></p>
         </form>

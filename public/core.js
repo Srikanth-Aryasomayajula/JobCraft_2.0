@@ -23,7 +23,7 @@ const fold = value => String(value ?? '').normalize('NFKD').replace(/\p{M}/gu, '
 export const list = value => [...new Set(String(value ?? '').split(/[,\n]+/).map(x => x.trim()).filter(Boolean))];
 const words = value => fold(value).match(/[\p{L}\p{N}]+/gu) || [];
 const tokens = value => ` ${words(value).join(' ')} `;
-const includes = (haystack, value) => Boolean(value.trim()) && haystack.includes(tokens(value));
+const includes = (haystack, value) => tokens(value).length > 2 && haystack.includes(tokens(value));
 export function matchedTerms(value, terms) {
   const text = tokens(value);
   return terms.filter(term => includes(text, term));
@@ -48,8 +48,8 @@ export function rank(job, profile) {
   const skills = list(profile.skills).filter(x => includes(jd, x));
   const reasons = [];
   let score = Math.min(42, titleHits.length * 22) + Math.min(29, jdHits.length * 8) + Math.min(20, exact.length * 10) + Math.min(20, skills.length * 7);
-  if (titleHits.length) reasons.push(`Title matches ${titleHits.join(', ')}`);
-  if (jdHits.length) reasons.push(`Description mentions ${jdHits.join(', ')}`);
+  reasons.push(titleHits.length ? `Title keywords: ${titleHits.join(', ')}` : 'No title keywords matched');
+  reasons.push(jdHits.length ? `Description keywords: ${jdHits.join(', ')}` : 'No description keywords matched');
   if (skills.length) reasons.push(`Your skills mentioned in the description: ${skills.join(', ')}`);
   if (!skills.length) reasons.push(profile.skills ? 'No profile skills matched in the available text' : 'Add verified skills to assess your experience');
   const text = fold(`${job.title} ${job.contract || ''} ${job.description}`);
@@ -80,7 +80,7 @@ export function rank(job, profile) {
       (core.length && !exact.length) || job.locationUnconfirmed ||
       (profile.location && !includes(tokens(job.location), profile.location))) score = Math.min(score, 74);
   const tier = score >= 75 ? 0 : score >= 50 ? 1 : score >= 25 ? 2 : 3;
-  return { ...job, score: Math.min(score, 100), tier, reasons };
+  return { ...job, score: Math.min(score, 100), tier, reasons, titleHits, jdHits };
 }
 
 export function shortlist(jobs, profile) {
@@ -93,7 +93,7 @@ export function shortlist(jobs, profile) {
         (job.detail === prior.detail && job.description.length > prior.description.length)) unique.set(key, job);
   }
   const ranked = [...unique.values()].map(job => rank(job, profile))
-    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+    .sort((a, b) => b.score - a.score || (b.posted || '').localeCompare(a.posted || '') || a.title.localeCompare(b.title));
   return { ranked, visible: ranked.filter(job => job.tier !== 3).slice(0, Math.max(1, Math.min(20, Number(profile.limit) || 8))) };
 }
 
@@ -115,6 +115,29 @@ export const latex = value => String(value ?? '').replace(/[\\{}$&#_%~^\u0000-\u
 export function tailor(source, edits) {
   return source.replace(/JOBCRAFT_(SUMMARY|LETTER|COMPANY|ROLE|APPLICANT)/g,
     (marker, key) => edits[key.toLowerCase()] ? latex(edits[key.toLowerCase()]) : marker);
+}
+
+export function tailorDocument(source, kind, value, details) {
+  const marker = kind === 'cv' ? 'JOBCRAFT_SUMMARY' : 'JOBCRAFT_LETTER';
+  const edits = { company: details.company, applicant: details.applicant, role: details.title };
+  if (!value) return tailor(source, edits);
+  if (source.includes(marker)) return tailor(source, { ...edits, [kind === 'cv' ? 'summary' : 'letter']: value });
+  if (kind === 'cv') {
+    const begin = source.match(/\\makecvtitle\b|\\begin\{document\}/g)?.at(-1);
+    if (!begin) throw new Error('Add JOBCRAFT_SUMMARY where the summary belongs in this CV.');
+    const spot = source.indexOf(begin) + begin.length;
+    return tailor(`${source.slice(0, spot)}\n\n${latex(value)}\\par\n${source.slice(spot)}`, edits);
+  }
+  const body = /(\\makelettertitle\b|\\opening\s*\{[^{}]*\})([\s\S]*?)(\\makeletterclosing\b|\\closing\s*\{)/;
+  if (!body.test(source)) throw new Error('Replace the old letter body with JOBCRAFT_LETTER once so JobCraft can safely update it.');
+  return tailor(source.replace(body, (_, open, contents, close) => `${open}\n\n${latex(value)}\n\n${close}`), edits);
+}
+
+export function documentName(kind, language, preferred) {
+  const name = String(preferred || 'Applicant').normalize('NFKC').replace(/[^\p{L}\p{N}-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'Applicant';
+  const stems = language === 'de' ? { cv: 'Lebenslauf', letter: 'Anschreiben', other: 'Weiteren-Unterlagen' } :
+    { cv: 'CV', letter: 'Cover_Letter', other: 'Other_Documents' };
+  return `${stems[kind]}_${name}.pdf`;
 }
 
 export function brief(job, profile) {

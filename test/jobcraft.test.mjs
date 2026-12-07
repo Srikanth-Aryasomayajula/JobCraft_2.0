@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { applicationPath, presets, rank, safeLink, shortlist, tailor } from '../public/core.js';
+import { applicationPath, documentName, presets, rank, safeLink, shortlist, tailor, tailorDocument } from '../public/core.js';
 import { workbook, zip } from '../public/export.js';
-import { samples } from '../public/samples.js';
+import { samples } from './fixtures.mjs';
 
 const crash = { ...presets.crash, skills: 'LS-DYNA, ANSA', years: '4' };
 
@@ -42,6 +42,23 @@ test('uses the actual application date and the requested folder hierarchy', () =
 test('preserves the master LaTeX and escapes tailored plain text', () => {
   assert.equal(tailor('\\section{CV}\nJOBCRAFT_SUMMARY', { summary: 'CAE & 10% _ #1' }), '\\section{CV}\nCAE \\& 10\\% \\_ \\#1');
   assert.equal(tailor('JOBCRAFT_LETTER', { letter: 'A\n\nB \\newcommand' }), 'A\n\nB \\textbackslash{}newcommand');
+});
+
+test('applies selected cover letter and CV changes without overwriting the surrounding LaTeX', () => {
+  const letter = '\\opening{Guten Tag,}\nOld body.\n\\closing{Mit freundlichen Grüßen}';
+  assert.equal(tailorDocument(letter, 'letter', '', {}), letter);
+  assert.equal(tailorDocument(letter, 'letter', 'New & reviewed.', {}),
+    '\\opening{Guten Tag,}\n\nNew \\& reviewed.\n\n\\closing{Mit freundlichen Grüßen}');
+  assert.equal(tailorDocument('\\begin{document}\nExisting CV\\end{document}', 'cv', 'New CV summary', {}),
+    '\\begin{document}\n\nNew CV summary\\par\n\nExisting CV\\end{document}');
+  assert.throws(() => tailorDocument('Ambiguous old letter', 'letter', 'New text', {}), /JOBCRAFT_LETTER/);
+});
+
+test('uses the requested document filenames in both languages', () => {
+  assert.deepEqual(['cv', 'letter', 'other'].map(kind => documentName(kind, 'de', 'Srikanth')),
+    ['Lebenslauf_Srikanth.pdf', 'Anschreiben_Srikanth.pdf', 'Weiteren-Unterlagen_Srikanth.pdf']);
+  assert.deepEqual(['cv', 'letter', 'other'].map(kind => documentName(kind, 'en', 'Srikanth')),
+    ['CV_Srikanth.pdf', 'Cover_Letter_Srikanth.pdf', 'Other_Documents_Srikanth.pdf']);
 });
 
 function entries(buffer) {
