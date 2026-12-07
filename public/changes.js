@@ -172,3 +172,22 @@ export function portalSource(url) {
   if (/(^|\.)arbeitsagentur\.de$/.test(host)) return 'Arbeitsagentur · Manually Imported';
   return 'Manual Import';
 }
+
+export function proposalGrounded(after, slot, applicantFacts, targetCompany) {
+  const support = `${slot.before}\n${applicantFacts}`.toLowerCase();
+  const company = targetCompany.trim().toLowerCase();
+  const text = after.toLowerCase();
+  if (company && text.includes(company) && !support.includes(company)) {
+    if (/^cv\b/i.test(slot.title)) return false;
+    for (const sentence of text.split(/[.!?;\n]+/)) {
+      if (!sentence.includes(company)) continue;
+      const before = sentence.slice(0, sentence.indexOf(company));
+      if (/\b(?:work|worked|working|employed|employer|career|serve|served|arbeite|arbeitete|beschäftigt|angestellt|tätig)\b[^.!?;]{0,80}\b(?:at|for|by|bei|für|von)\s+$/i.test(before)) return false;
+      if (/\b(?:i am (?:currently )?an? |ich bin (?:derzeit )?als )[^.!?;]{1,80}\b(?:at|bei)\s+$/i.test(before)) return false;
+    }
+  }
+  const claims = value => [...value.matchAll(/\b\d+(?:[.,]\d+)?\s*(?:%|years?\b|jahr(?:e|en)?\b)/g)]
+    .map(match => match[0].replace(/\s+/g, ''));
+  const supportedClaims = new Set(claims(support));
+  return claims(text).every(claim => supportedClaims.has(claim));
+}

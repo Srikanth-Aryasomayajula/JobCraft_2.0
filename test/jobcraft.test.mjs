@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { applicationPath, documentName, presets, rank, safeLink, shortlist, tailor, tailorDocument } from '../public/core.js';
 import { workbook, zip } from '../public/export.js';
-import { applyReview, portalLinks, portalSource, reviewPlan } from '../public/changes.js';
+import { applyReview, portalLinks, portalSource, proposalGrounded, reviewPlan } from '../public/changes.js';
 import { samples } from './fixtures.mjs';
 
 const crash = { ...presets.crash, skills: 'LS-DYNA, ANSA', years: '4' };
@@ -111,6 +111,17 @@ test('builds first-party portal shortcuts and labels manually imported ads', () 
   assert.equal(portalSource('https://www.linkedin.com/jobs/view/123'), 'LinkedIn · Manually Imported');
   assert.equal(portalSource('https://www.arbeitsagentur.de/jobsuche/jobdetail/123'), 'Arbeitsagentur · Manually Imported');
   assert.equal(portalSource('https://fake-linkedin.com/job'), 'Manual Import');
+});
+
+test('rejects unsupported employment at a target company and invented quantified claims', () => {
+  const cv = { title: 'CV · Professional Summary', before: '' };
+  const letter = { title: 'Cover Letter · Paragraph 1', before: '' };
+  const facts = 'I used LS-DYNA to evaluate crashes.';
+  assert.equal(proposalGrounded('I am a CAE Engineer at Example Automotive.', cv, facts, 'Example Automotive'), false);
+  assert.equal(proposalGrounded('I work at Example Automotive as a CAE Engineer.', letter, facts, 'Example Automotive'), false);
+  assert.equal(proposalGrounded('I am a CAE Engineer at Example Automotive.', letter, facts, 'Example Automotive'), false);
+  assert.equal(proposalGrounded('I improved accuracy by 30%.', letter, facts, 'Example Automotive'), false);
+  assert.equal(proposalGrounded('I am applying to Example Automotive and have experience with LS-DYNA.', letter, facts, 'Example Automotive'), true);
 });
 
 function entries(buffer) {
