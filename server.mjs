@@ -21,7 +21,7 @@ const origin = `http://${host}`;
 const githubSite = '/JobCraft_2.0/';
 const assets = new Map([
   ['index.html', 'text/html; charset=utf-8'], ['public/styles.css', 'text/css; charset=utf-8'],
-  ...['app.js', 'core.js', 'export.js', 'research.js', 'sources.js', 'import.js', 'changes.js'].map(file => [`public/${file}`, 'text/javascript; charset=utf-8'])
+  ...['app.js', 'core.js', 'export.js', 'research.js', 'sources.js', 'employer-boards.js', 'import.js', 'changes.js', 'auto-job-keywords.js'].map(file => [`public/${file}`, 'text/javascript; charset=utf-8'])
 ]);
 const masterIds = ['cv_de', 'cv_en', 'letter_de', 'letter_en'];
 const countries = { de: 'de', at: 'at', ch: 'ch', gb: 'uk', nl: 'nl', ie: 'ie', us: '', ca: 'ca', au: 'au', fr: 'fr', be: 'be' };
@@ -38,7 +38,7 @@ function spend(provider, limit) {
 }
 
 const status = () => ({
-  local: true, version: '0.0.2', jooble: Object.keys(countries).filter(code => env[`JOOBLE_KEY_${code.toUpperCase()}`]),
+  local: true, version: '0.0.3', jooble: Object.keys(countries).filter(code => env[`JOOBLE_KEY_${code.toUpperCase()}`]),
   ollama: Boolean(env.OLLAMA_MODEL), gemini: Boolean(env.JOBCRAFT_GEMINI_KEY && env.JOBCRAFT_GEMINI_MODEL),
   archive: Boolean(archiveRoot), windows: process.platform === 'win32',
   applicant: { name: env.JOBCRAFT_FULL_NAME || '', preferred: env.JOBCRAFT_PREFERRED_NAME || '',
@@ -184,7 +184,7 @@ async function archive(input, openOnly = false) {
     child.unref();
     return { folder: directory };
   }
-  if (!Array.isArray(input.files) || input.files.length < 1 || input.files.length > 18) throw new Error('Choose the application files to save.');
+  if (!Array.isArray(input.files) || input.files.length < 1 || input.files.length > 24) throw new Error('Choose the application files to save.');
   const names = new Set();
   const files = input.files.map(file => {
     const name = projectPath(file?.name);
@@ -269,9 +269,15 @@ async function compile(input) {
       /^(path|systemroot|windir|temp|tmp|home|userprofile|localappdata|appdata|xdg_cache_home)$/i.test(key)));
     try {
       const bundle = env.TECTONIC_BUNDLE ? ['--bundle', resolve(root, env.TECTONIC_BUNDLE)] : [];
-      await execute(env.TECTONIC || 'tectonic', ['-X', 'compile', '--untrusted', ...bundle, '--outdir', directory, main], {
+      const args = ['-X', 'compile', '--untrusted', ...bundle, '--outdir', directory, main];
+      const options = {
         cwd: directory, env: environment, timeout: 180000, maxBuffer: 150000, windowsHide: true
-      });
+      };
+      try { await execute(env.TECTONIC || 'tectonic', args, options); }
+      catch (error) {
+        if (!env.TECTONIC || error.code !== 'ENOENT') throw error;
+        await execute('tectonic', args, options);
+      }
     } catch (error) {
       if (error.code === 'ENOENT') throw new Error('Tectonic is unavailable. Install it or set TECTONIC in .env.');
       const lines = String(error.stderr || '').split(/\r?\n/).filter(line => /error|^!|warning/i.test(line)).slice(-8).join('\n');

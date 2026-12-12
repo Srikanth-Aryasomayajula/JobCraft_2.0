@@ -1,8 +1,8 @@
-import { applicationPath, brief, documentName, headers, latex, list, presets, safeLink, shortlist, tiers } from './core.js';
+import { applicationPath, brief, documentName, headers, latex, list, presets, safeLink, shortlist, tiers } from './core.js?v=0.0.3';
 import { workbook, zip } from './export.js';
 import { leads } from './research.js';
 import { importWorkbook, unzip, fileSetting } from './import.js';
-import { publicTasks, runSources } from './sources.js';
+import { publicTasks, runSources } from './sources.js?v=0.0.3';
 import { applyReview, plainLatex, portalLinks, portalSource, projectFiles, reviewPlan } from './changes.js';
 
 const $ = id => document.getElementById(id);
@@ -55,6 +55,9 @@ const searches = new Map();
 const drafts = new Map();
 const masters = new Map();
 const supporting = new Map();
+const supportingId = (ownerId, language) => `${ownerId}/supporting/${language}`;
+const supportingFor = (ownerId, language) => supporting.get(supportingId(ownerId, language)) || [];
+let resultLimit = 25;
 const appForm = $('application-form');
 const recordForm = $('record-form');
 const current = () => searches.get(profile().id) || { jobs: [], message: '', sources: [] };
@@ -147,15 +150,32 @@ function controls() {
   const links = portalLinks(selected, countryNames[selected.country]);
   $('search-linkedin').href = links.linkedin;
   $('search-ba').href = links.ba;
+  const keyword = list(selected.queries)[0] || selected.category;
+  // Direct search templates from the user's JobFinder repository.
+  $('search-ferchau').href = `https://touch.ferchau.com/de/de?${new URLSearchParams({ searchTerm: keyword })}`;
+  $('search-akkodis').href = `https://karriere.akkodis.com/search?${new URLSearchParams({ query: keyword })}`;
   const identity = $('identity-form').elements;
   for (const key of ['name', 'fullName', 'preferred']) identity[key].value = person()[key] || '';
 }
 
+const masterEvidence = new WeakMap();
+function suitabilityProfile() {
+  const selected = profile();
+  const alternate = selected.language === 'de' ? 'en' : 'de';
+  const cv = masters.get(masterKey(person().id, selected.language, 'cv')) || masters.get(masterKey(person().id, alternate, 'cv'));
+  const master = cv || masters.get(masterKey(person().id, selected.language, 'letter')) ||
+    masters.get(masterKey(person().id, alternate, 'letter'));
+  if (!master) return selected;
+  if (!masterEvidence.has(master)) masterEvidence.set(master, factsFromCv(master, 50000));
+  return { ...selected, masterText: masterEvidence.get(master), masterEvidenceLabel: cv ? 'CV' : 'cover letter' };
+}
 function renderJobs() {
   const result = current();
-  const { ranked, visible } = shortlist([...result.jobs, ...profile().imports], profile());
+  const { ranked, visible } = shortlist([...result.jobs, ...profile().imports], suitabilityProfile());
   const filter = $('tier-filter').value;
-  const shown = filter === 'shortlist' ? visible : ranked.filter(job => job.tier === Number(filter)).slice(0, Number(profile().limit));
+  const filtered = filter === 'shortlist' ? visible : filter === 'all' ? ranked : ranked.filter(job => job.tier === Number(filter));
+  const shown = filtered.slice(0, resultLimit);
+  $('more-results').hidden = shown.length >= filtered.length;
   $('result-status').textContent = [
     result.message || (ranked.length ? '' : 'Search live listings or add a job description.'),
     ...result.sources.map(source => source.error ? `${source.name}: ${source.error}` : `${source.name}: ${source.count} listings`),
@@ -170,6 +190,7 @@ function renderJobs() {
   if (!shown.length) $('jobs').append(make('p', ranked.length ? 'No listings in this view. Try a different tier.' : 'Your shortlist will appear here.', 'empty'));
   $('live-search').disabled = Boolean(result.pending);
 }
+$('more-results').onclick = () => { resultLimit += 25; renderJobs(); };
 
 const translations = new Map();
 function germanAd(job) {
@@ -236,6 +257,7 @@ function jobCard(job) {
   const actions = make('div', '', 'actions');
   actions.append(button('Prepare application', () => openApplication(job)));
   actions.append(external('Source Listing ↗', job.url));
+  if (job.source === 'Arbeitnow') actions.append(external('Arbeitnow ↗', 'https://www.arbeitnow.com/'));
   if (job.detail !== 'full') actions.append(button('Add full description', () => showImport(job)));
   const published = job.posted ? `Posted ${job.posted}` : job.updated ? `Updated ${job.updated} · Posting date unavailable` : 'Posting date unavailable';
   card.append(heading, make('p', `${job.source} · ${published} · ${job.detail === 'full' ? 'Full description' : 'Excerpt'}`, 'muted'), match, details, actions);
@@ -273,7 +295,7 @@ setInterval(() => {
   const minutes = Number(selected.refresh);
   if (minutes > 0 && Date.now() - (current().time || 0) >= minutes * 60_000) liveSearch(selected);
 }, 60_000);
-$('tier-filter').onchange = renderJobs;
+$('tier-filter').onchange = () => { resultLimit = 25; renderJobs(); };
 
 function showImport(job) {
   const form = $('import-form');
@@ -308,7 +330,7 @@ $('import-form').onsubmit = event => {
 
 function renderCompanies() {
   const selected = profile();
-  const fromSearch = shortlist([...current().jobs, ...selected.imports], selected).ranked
+  const fromSearch = shortlist([...current().jobs, ...selected.imports], suitabilityProfile()).ranked
     .filter(job => job.tier < 3)
     .map(job => ({ company: job.company, kind: 'Job listing', note: `${job.title} · ${job.location}`, url: job.url }));
   const relevantLeads = list(selected.focus).some(term => /crash|ls.dyna|berechnungsingenieur/i.test(term)) ? leads : [];
@@ -363,7 +385,7 @@ function freshDraft(job, type = 'specific') {
     facts: '', changes: [], picked: new Set(), reviewMessage: '', docs: {
       cv: documentFromMaster(selected.language, 'cv'),
       letter: documentFromMaster(selected.language, 'letter')
-    }, attachments: [], supporting: supporting.get(person().id) || null, jd: null, handedOff: false, approved: false,
+    }, attachments: [], supporting: supportingFor(person().id, selected.language), jd: null, handedOff: false, approved: false,
     preferred: person().preferred || '', id: crypto.randomUUID(), stagedId: '', job, revision: 0
   };
 }
@@ -445,7 +467,7 @@ function renderDraft() {
 function renderAttachments(message = '') {
   const selected = draft();
   $('description-status').textContent = [message, selected.jd ? 'Job description PDF ready.' : '',
-    selected.supporting ? 'Saved supporting PDF will be included.' : '',
+    selected.supporting.length ? `${selected.supporting.length} saved supporting PDF(s) will be included.` : '',
     selected.attachments.length ? `Supporting PDFs: ${selected.attachments.map(item => item.name).join(', ')}` : ''].filter(Boolean).join(' ');
 }
 appForm.addEventListener('input', () => {
@@ -460,6 +482,8 @@ appForm.addEventListener('input', () => {
     if (updated.language !== previous.language) {
       item.docs.cv = documentFromMaster(updated.language, 'cv');
       item.docs.letter = documentFromMaster(updated.language, 'letter');
+      item.supporting = supportingFor(person().id, updated.language);
+      renderAttachments();
     } else {
       item.docs.cv.pdf = null;
       item.docs.letter.pdf = null;
@@ -489,10 +513,10 @@ function aiControls() {
   $('cloud-choice').hidden = choice.value !== 'gemini';
   $('draft-ai').disabled = Boolean(draft().pendingReview);
 }
-function factsFromCv(doc) {
+function factsFromCv(doc, limit = 4200) {
   const sections = [...projectFiles(doc)].filter(([name]) => /(?:erfahrung|experience|kenntnis|skills|studium|education|projec?t)/i.test(name) && name.endsWith('.tex'))
     .map(([, bytes]) => new TextDecoder().decode(bytes));
-  return plainLatex((sections.length ? sections : [doc.source]).join('\n').replace(/(?<!\\)%[^\r\n]*/g, '')).slice(0, 4200);
+  return plainLatex((sections.length ? sections : [doc.source]).join('\n').replace(/(?<!\\)%[^\r\n]*/g, '')).slice(0, limit);
 }
 $('provider').onchange = () => { $('cloud-consent').checked = false; aiControls(); };
 
@@ -541,7 +565,7 @@ function renderMasterPreviews() {
       panel.append(make('p', capabilities.local ? 'Import this source ZIP to see the master and review changes.' :
         'Open your private workspace to load your master.', 'muted'));
       if (capabilities.local) {
-        const file = fileInput('.zip,application/zip');
+        const file = fileInput('.zip,.tex,application/zip');
         file.onchange = async () => {
           if (!file.files[0]) return;
           try {
@@ -554,7 +578,7 @@ function renderMasterPreviews() {
             maybeSuggest(target);
           } catch (error) { panel.append(make('p', error.message, 'feedback')); }
         };
-        panel.append(field('Import Source ZIP', file));
+        panel.append(field('Import Source ZIP Or TeX File', file));
       } else panel.append(external('Open Private Workspace ↗', 'http://127.0.0.1:4173/'));
     }
     return panel;
@@ -987,7 +1011,11 @@ function packEntries(target, path, submission = {}, evidence) {
   for (const [type, doc] of Object.entries(target.docs)) {
     if (doc.pdf) entries.push([`${path}/${docName(type, target)}`, doc.pdf]);
   }
-  if (target.supporting) entries.push([`${path}/${docName('other', target)}`, target.supporting]);
+  const supportingName = docName('other', target);
+  for (const [index, document] of target.supporting.entries()) {
+    const name = index ? supportingName.replace(/\.pdf$/i, `_${index + 1}.pdf`) : supportingName;
+    entries.push([`${path}/${name}`, document.bytes]);
+  }
   if (target.jd) entries.push([`${path}/Stellenbeschreibung.pdf`, target.jd]);
   if (evidence) entries.push([`${path}/Submission_Confirmation.pdf`, evidence]);
   const used = new Set(entries.map(([name]) => name.toLowerCase()));
@@ -995,7 +1023,7 @@ function packEntries(target, path, submission = {}, evidence) {
     const stem = file.name.replace(/\.pdf$/i, '').normalize('NFKC').replace(/[^\p{L}\p{N}_. -]/gu, '_')
       .replace(/^[. ]+|[. ]+$/g, '').slice(0, 100) || 'Attachment';
     const safeStem = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(stem) ? `Attachment_${stem}` : stem;
-    let name = `${path}/${index === 0 && !target.supporting ? docName('other', target) : `${safeStem}.pdf`}`;
+    let name = `${path}/${index === 0 && !target.supporting.length ? supportingName : `${safeStem}.pdf`}`;
     let count = 2;
     while (used.has(name.toLowerCase())) name = `${path}/${safeStem}_${count++}.pdf`;
     used.add(name.toLowerCase());
@@ -1176,12 +1204,13 @@ function refreshDocumentPanels() {
   renderAttachments();
 }
 async function importMasterFor(owner, key, file) {
-  const files = await progress(`Importing ${masterLabels[key]}`, 6, () => unzip(file, 16 * 1024 * 1024));
+  const files = await progress(`Importing ${masterLabels[key]}`, 6, async () =>
+    file.name?.toLowerCase().endsWith('.tex') ? new Map([['main.tex', await getBytes(file)]]) : unzip(file, 16 * 1024 * 1024));
   if (files.size > 100) throw new Error('This LaTeX project contains more than 100 files.');
   const tex = [...files.keys()].filter(name => name.endsWith('.tex'));
   const main = tex.find(name => name === 'main.tex') || tex.find(name => /(?:^|\/)main\.tex$/.test(name)) ||
     tex.find(name => /\\documentclass\b/.test(new TextDecoder().decode(files.get(name)))) || tex[0];
-  if (!main) throw new Error('This Overleaf ZIP has no LaTeX entry file.');
+  if (!main) throw new Error('This source upload has no LaTeX entry file.');
   const item = { files, main, source: new TextDecoder().decode(files.get(main)) };
   const id = masterId(owner, key);
   await fileSetting(id, item, true);
@@ -1205,15 +1234,103 @@ async function loadPrivateFiles() {
         masters.set(id, item);
         setMasterOnIdleDraft(owner, type, language, item);
       }));
-      const attachment = await fileSetting(`${owner.id}/supporting`);
-      if (attachment) {
-        supporting.set(owner.id, attachment);
-        for (const search of owner.profiles) {
-          const item = drafts.get(search.id);
-          if (item) item.supporting ||= attachment;
-        }
+      const legacy = await fileSetting(`${owner.id}/supporting`);
+      for (const language of ['de', 'en']) {
+        const key = supportingId(owner.id, language);
+        const docs = await fileSetting(key) ?? (language === 'de' && legacy ? [{ name: 'Supporting.pdf', bytes: legacy }] : []);
+        updateSupporting(owner, language, docs);
       }
   })));
+}
+
+function updateSupporting(owner, language, docs) {
+  supporting.set(supportingId(owner.id, language), docs);
+  for (const search of owner.profiles) {
+    const item = drafts.get(search.id);
+    if (item?.details.language === language) { item.supporting = docs; changeDraft(item); }
+  }
+}
+
+function supportingPanel(owner, language, feedback) {
+  const panel = make('div', '', 'card form');
+  const key = supportingId(owner.id, language);
+  const current = supportingFor(owner.id, language);
+  const input = fileInput('.pdf,application/pdf', true);
+  const title = language === 'de' ? 'German Supporting Documents' : 'English Supporting Documents';
+  panel.append(make('h3', title), field(current.length ? 'Replace Supporting PDFs' : 'Upload Supporting PDFs', input));
+  if (current.length) {
+    const names = make('ul');
+    names.append(...current.map(item => make('li', item.name)));
+    panel.append(names, button('Clear This Language', async () => {
+      try {
+        await fileSetting(key, [], true);
+        updateSupporting(owner, language, []);
+        if (person() === owner) { renderMasterSettings(); renderAttachments(); }
+      } catch (error) { feedback.textContent = error.message; }
+    }));
+  } else panel.append(make('p', 'These PDFs are optional and will be included automatically for this language.', 'muted'));
+  input.onchange = async () => {
+    const files = [...input.files];
+    if (!files.length) return;
+    try {
+      if (files.length > 6 || files.reduce((total, file) => total + file.size, 0) > 24 * 1024 * 1024) {
+        throw new Error('Select up to six PDFs with a total size of 24 MB per language.');
+      }
+      const docs = await progress(`Saving ${title}`, 4, () =>
+        Promise.all(files.map(async file => ({ name: file.name, bytes: await readPdf(file) }))));
+      await fileSetting(key, docs, true);
+      updateSupporting(owner, language, docs);
+      if (person() === owner) {
+        renderMasterSettings();
+        renderAttachments();
+        feedback.textContent = `${title} saved.`;
+      }
+    } catch (error) { feedback.textContent = error.message; }
+  };
+  return panel;
+}
+
+function masterEditor(owner, key, saved, feedback) {
+  const id = masterId(owner, key);
+  const panel = make('details');
+  const selector = make('select');
+  const textarea = Object.assign(make('textarea'), { rows: 14, spellcheck: false, className: 'source-preview' });
+  const edits = new Map();
+  for (const name of saved.files.keys()) if (name.endsWith('.tex')) selector.append(option(name, name));
+  selector.value = saved.main;
+  const decoder = new TextDecoder();
+  const refresh = () => { textarea.value = edits.get(selector.value) ?? decoder.decode(saved.files.get(selector.value)); };
+  selector.onchange = refresh;
+  textarea.oninput = () => edits.set(selector.value, textarea.value);
+  refresh();
+  panel.append(make('summary', 'Edit Saved LaTeX'), field('LaTeX File To Edit', selector), field('Saved Master Source', textarea),
+    button('Save Master Edits', async () => {
+      if (!edits.size) return;
+      try {
+        const latest = masters.get(id);
+        const files = new Map(latest.files);
+        for (const [name, content] of edits) {
+          if (!content.trim()) throw new Error('The saved LaTeX file cannot be empty.');
+          if (!files.has(name)) throw new Error('This master was replaced. Reopen its editor.');
+          files.set(name, utf8.encode(content));
+        }
+        const item = { files, main: latest.main, source: decoder.decode(files.get(latest.main)) };
+        await fileSetting(id, item, true);
+        masters.set(id, item);
+        saved = item;
+        edits.clear();
+        refresh();
+        if (person() === owner) {
+          refreshDocumentPanels();
+          renderJobs();
+          feedback.textContent = `${masterLabels[key]} saved for new applications.`;
+        }
+      } catch (error) { feedback.textContent = error.message; }
+    }), button('Download Saved Source ZIP', () => {
+      const latest = masters.get(id);
+      download(zip([...projectFiles(latest)]), `JobCraft_Master_${key}.zip`);
+    }));
+  return panel;
 }
 
 function renderMasterSettings() {
@@ -1227,7 +1344,7 @@ function renderMasterSettings() {
     const id = masterId(owner, key);
     const master = masters.get(id);
     const panel = make('div', '', 'card form');
-    const input = fileInput('.zip,application/zip');
+    const input = fileInput('.zip,.tex,application/zip');
     const choose = make('select');
     const url = Object.assign(make('input'), { type: 'url', value: masterLink(owner, key) || '' });
     if (master) {
@@ -1249,9 +1366,9 @@ function renderMasterSettings() {
         feedback.textContent = `${label} link saved.`;
       } catch (error) { feedback.textContent = error.message; }
     };
-    panel.append(field(master ? 'Replace Source ZIP' : 'Import Source ZIP', input));
-    if (master) panel.append(field('Main LaTeX File', choose));
-    else panel.append(make('p', 'Source ZIP needed.', 'muted'));
+    panel.append(field(master ? 'Replace Source ZIP Or TeX File' : 'Import Source ZIP Or TeX File', input));
+    if (master) panel.append(field('Main LaTeX File', choose), masterEditor(owner, key, master, feedback));
+    else panel.append(make('p', 'Source file needed. Overleaf → File → Download as source (.zip).', 'muted'));
     choose.onchange = async () => {
       const replaced = { ...master, main: choose.value, source: new TextDecoder().decode(master.files.get(choose.value)) };
       try {
@@ -1268,41 +1385,14 @@ function renderMasterSettings() {
           refreshDocumentPanels();
           refreshReview(draft());
           renderMasterSettings();
+          renderJobs();
           feedback.textContent = `${label} saved. JobCraft will load it for new applications.`;
         }
       } catch (error) { feedback.textContent = error.message; }
     };
     return panel;
   });
-  const attach = make('div', '', 'card form');
-  const input = fileInput('.pdf,application/pdf');
-  attach.append(make('h3', 'Other Documents'), field('Supporting PDF', input),
-    make('p', supporting.has(owner.id) ? 'A supporting PDF is saved for this profile.' : 'Add the combined supporting PDF once.', 'muted'));
-  if (supporting.has(owner.id)) attach.append(button('Remove Saved PDF', async () => {
-    try {
-      await fileSetting(`${owner.id}/supporting`, null, true);
-      supporting.delete(owner.id);
-      for (const search of owner.profiles) {
-        const item = drafts.get(search.id);
-        if (item) { item.supporting = null; changeDraft(item); }
-      }
-      if (person() === owner) { renderMasterSettings(); renderAttachments(); }
-    } catch (error) { feedback.textContent = error.message; }
-  }));
-  input.onchange = async () => {
-    if (!input.files[0]) return;
-    try {
-      const bytes = await progress('Saving Supporting PDF', 3, () => readPdf(input.files[0]));
-      await fileSetting(`${owner.id}/supporting`, bytes, true);
-      supporting.set(owner.id, bytes);
-      for (const search of owner.profiles) {
-        const item = drafts.get(search.id);
-        if (item) { item.supporting = bytes; changeDraft(item); }
-      }
-      if (person() === owner) { renderMasterSettings(); renderAttachments(); feedback.textContent = 'Supporting PDF saved.'; }
-    } catch (error) { feedback.textContent = error.message; }
-  };
-  $('master-files').replaceChildren(...items, attach);
+  $('master-files').replaceChildren(...items, ...['de', 'en'].map(language => supportingPanel(owner, language, feedback)));
 }
 
 $('identity-form').onsubmit = event => {
@@ -1334,6 +1424,7 @@ function syncApplicant(owner, previous = '') {
 function switchContext() {
   try { save(); } catch (error) { alert(error.message); }
   $('tier-filter').value = 'shortlist';
+  resultLimit = 25;
   hideImport();
   controls();
   renderJobs();
@@ -1415,6 +1506,7 @@ if (local) api('status').then(async result => {
   try { await loadPrivateFiles(); } catch (error) { $('master-feedback').textContent = error.message; }
   renderDraft();
   renderMasterSettings();
+  renderJobs();
   if (location.hash === '#application') maybeSuggest(draft());
   if (Number(profile().refresh)) liveSearch();
 }).catch(error => { $('result-status').textContent = error.message; });

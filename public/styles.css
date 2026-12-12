@@ -96,6 +96,7 @@ progress::-moz-progress-bar{background:var(--fill,var(--blue));border-radius:1re
 .document-panel>summary{margin-bottom:.75rem;font-size:1.04rem}
 .portal-search{margin-top:1rem}
 .portal-link{font-weight:650}
+#more-results{margin-top:1rem}
 .source-preview{padding:.75rem;background:var(--background);border:1px solid var(--line);border-radius:.5rem;max-height:22rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem}
 .pdf-preview{width:100%;height:28rem;border:1px solid var(--line);border-radius:.5rem}
 .review-group{display:grid;gap:.65rem}

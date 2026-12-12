@@ -1,4 +1,5 @@
 import { list, matchedTerms, safeLink } from './core.js';
+import { employerBoards } from './employer-boards.js';
 
 export const inline = (value, limit = 18000) => String(value ?? '').slice(0, limit);
 export function adText(html) {
@@ -32,6 +33,61 @@ const officeCountries = {
 const date = value => /^\d{4}-\d{2}-\d{2}/.test(String(value)) && Number.isFinite(Date.parse(value)) ? String(value).slice(0, 10) : '';
 const listedAt = job => job.posted || job.updated || '';
 const validBoard = x => /^[\w-]{1,60}$/.test(x);
+const countryOf = value => Object.keys(officeCountries).filter(code => officeCountries[code].test(value));
+
+// Adapted from Stellenpilot's sources/arbeitnow.py (MIT).
+async function arbeitnow(inLocation, relevant) {
+  const out = [];
+  const seen = new Set();
+  for (let page = 1; page <= 4; page++) {
+    let payload;
+    try { payload = await providerJson(`https://www.arbeitnow.com/api/job-board-api?page=${page}`); }
+    catch (error) {
+      if (page === 1) throw error;
+      break;
+    }
+    for (const job of payload.data || []) {
+      if (!job.slug || !job.title || seen.has(job.slug)) continue;
+      seen.add(job.slug);
+      const location = inline(job.location, 140);
+      const country = countryOf(location);
+      if (country.length && !country.includes('de') || !inLocation(location)) continue;
+      const listing = {
+        title: inline(job.title, 200), company: inline(job.company_name, 160), location, url: safeLink(job.url),
+        description: adText(job.description), contract: (job.job_types || []).join(' '), source: 'Arbeitnow',
+        detail: job.description ? 'full' : 'excerpt',
+        posted: Number.isFinite(job.created_at) && job.created_at > 0 && job.created_at < 1e11 ?
+          new Date(job.created_at * 1000).toISOString().slice(0, 10) : ''
+      };
+      if (relevant(listing)) out.push(listing);
+    }
+    if (!payload.data?.length || !payload.links?.next) break;
+  }
+  return out;
+}
+
+async function employerJobs(board, country, inLocation, relevant) {
+  const ashby = board.type === 'ashby';
+  const endpoint = ashby ? `https://api.ashbyhq.com/posting-api/job-board/${board.token}` :
+    `https://api.lever.co/v0/postings/${board.token}?mode=json`;
+  const data = await providerJson(endpoint);
+  return (ashby ? data.jobs || [] : Array.isArray(data) ? data : []).flatMap(job => {
+    if (job.isListed === false) return [];
+    const location = inline(job.location || job.categories?.location, 140);
+    const countries = countryOf(`${location} ${job.address?.postalAddress?.addressCountry || ''}`);
+    const explicit = String(job.address?.postalAddress?.addressCountry || '').toLowerCase();
+    if ((explicit.length === 2 && explicit !== country) || (countries.length && !countries.includes(country)) || !inLocation(location)) return [];
+    const description = inline(job.descriptionPlain || (ashby ? adText(job.descriptionHtml) :
+      [adText(job.description), ...(job.lists || []).map(section => adText(section.content)), adText(job.additional)].filter(Boolean).join('\n')));
+    const listing = {
+      title: inline(job.title || job.text, 200), company: board.name, location,
+      url: safeLink(job.jobUrl || job.hostedUrl), applyUrl: safeLink(job.applyUrl), description,
+      detail: description ? 'full' : 'excerpt', contract: inline(job.employmentType || job.categories?.commitment, 100),
+      posted: date(job.publishedAt), source: ashby ? 'Ashby' : 'Lever'
+    };
+    return relevant(listing) ? [listing] : [];
+  });
+}
 
 function smartKeywords(input) {
   if (input.category?.toLowerCase() === 'crash') return ['Crash', 'Berechnungsingenieur', 'FEM', 'Simulation', 'Structural Analysis'];
@@ -63,6 +119,11 @@ export function publicTasks(input) {
       }).slice(0, 80);
     }
   }));
+  for (const board of employerBoards[country] || []) {
+    tasks.push({ name: `${board.type === 'ashby' ? 'Ashby' : 'Lever'} · ${board.name}`,
+      run: () => employerJobs(board, country, inLocation, relevant) });
+  }
+  if (country === 'de') tasks.push({ name: 'Arbeitnow', run: () => arbeitnow(inLocation, relevant) });
   for (const board of list(input.smartBoards ?? 'ALTEN, BoschGroup').slice(0, 4)) {
     tasks.push({ name: `SmartRecruiters · ${board}`, run: async () => {
       if (!validBoard(board)) throw new Error('Enter a SmartRecruiters company token.');

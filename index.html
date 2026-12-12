@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.smartrecruiters.com https://boards-api.greenhouse.io https://backend.aiploya.com; frame-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.smartrecruiters.com https://boards-api.greenhouse.io https://backend.aiploya.com https://www.arbeitnow.com https://api.ashbyhq.com https://api.lever.co; frame-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="theme-color" content="#111522">
   <title>JobCraft 2.0</title>
-  <link rel="stylesheet" href="./public/styles.css?v=0.0.2">
-  <script type="module" src="./public/app.js?v=0.0.2"></script>
+  <link rel="stylesheet" href="./public/styles.css?v=0.0.3">
+  <script type="module" src="./public/app.js?v=0.0.3"></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -20,7 +20,7 @@
       <a href="#tracker"><span aria-hidden="true">▦</span> Application Tracker</a>
       <a href="#profiles"><span aria-hidden="true">☷</span> Profiles</a>
     </nav>
-    <div class="workspace"><span class="workspace-dot"></span><span id="workspace-mode">Checking workspace</span><small>v0.0.2</small></div>
+    <div class="workspace"><span class="workspace-dot"></span><span id="workspace-mode">Checking workspace</span><small>v0.0.3</small></div>
   </aside>
   <main>
     <header class="topbar">
@@ -43,12 +43,14 @@
         <div class="card form portal-search">
           <h2>Search Additional Portals</h2>
           <div class="actions"><a class="portal-link" id="search-linkedin" target="_blank" rel="noopener noreferrer">Search LinkedIn ↗</a>
-          <a class="portal-link" id="search-ba" target="_blank" rel="noopener noreferrer">Search Arbeitsagentur ↗</a></div>
+          <a class="portal-link" id="search-ba" target="_blank" rel="noopener noreferrer">Search Arbeitsagentur ↗</a>
+          <a class="portal-link" id="search-ferchau" target="_blank" rel="noopener noreferrer">Search FERCHAU ↗</a>
+          <a class="portal-link" id="search-akkodis" target="_blank" rel="noopener noreferrer">Search Akkodis ↗</a></div>
           <p>These links open the selected profile’s search on each portal. Use Add A Listing to rank an ad you find there.</p>
         </div>
         <div class="search-panel">
           <div><h2>Shortlist</h2><p id="result-status" role="status" aria-live="polite"></p></div>
-          <div class="actions"><label class="inline">Tier <select id="tier-filter"><option value="shortlist">Shortlist</option><option value="0">Apply first</option><option value="1">Worth reviewing</option><option value="2">Stretch match</option><option value="3">Archive</option></select></label><button id="import-toggle" class="secondary" aria-expanded="false">Add a listing</button></div>
+          <div class="actions"><label class="inline">Results <select id="tier-filter"><option value="shortlist">Shortlist</option><option value="all">All Retrieved Jobs</option><option value="0">Apply first</option><option value="1">Worth reviewing</option><option value="2">Stretch match</option><option value="3">Archive</option></select></label><button id="import-toggle" class="secondary" aria-expanded="false">Add a listing</button></div>
         </div>
         <div id="tier-summary" class="stats" aria-label="Match counts"></div>
         <form id="import-form" class="card form" hidden>
@@ -61,6 +63,7 @@
           <p class="feedback" role="status"></p>
         </form>
         <div id="jobs" class="list"></div>
+        <button id="more-results" class="secondary" type="button" hidden>Show More Results</button>
       </section>
       <section id="companies" class="view" hidden>
         <div class="page-head"><p class="eyebrow">Search workspace</p><h1>Company Research</h1><p>Find employers through relevant listings and public career-history evidence.</p></div>
@@ -150,7 +153,7 @@
             <label>Full Name<input name="fullName" maxlength="160"></label>
             <label>Preferred Name For Filenames<input name="preferred" maxlength="60"></label>
           </div><div class="actions"><button>Save Applicant</button></div></form>
-          <p id="master-setup-note">Download each project as a source ZIP from Overleaf and select it here once. Your master projects and supporting PDF stay in this browser’s private workspace.</p>
+          <p id="master-setup-note">Import an Overleaf source ZIP or a standalone LaTeX file. Open Edit Saved LaTeX to update your local master. Upload supporting PDFs separately for German and English applications.</p>
           <div id="master-files" class="columns"></div>
           <p id="master-feedback" class="feedback" role="status"></p>
         </div>

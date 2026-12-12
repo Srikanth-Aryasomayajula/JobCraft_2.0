@@ -1,3 +1,5 @@
+import { coverage, makeMatcher } from './auto-job-keywords.js';
+
 export const tiers = ['Apply first', 'Worth reviewing', 'Stretch match', 'Archive'];
 export const headers = ['Category', 'Company', 'Location', 'Description', 'Link', 'Status', 'Applied on', 'Comments'];
 
@@ -6,7 +8,7 @@ export const presets = {
     name: 'Crash / CAE · Full-time', category: 'Crash', country: 'de', location: '',
     contract: 'full', german: 'B2', language: 'de',
     queries: 'Berechnungsingenieur Crash, Crash Simulation LS-DYNA, CAE Crash, FEA Structural Analysis',
-    focus: 'crash, ls-dyna, crashsimulation, crashberechnung, berechnungsingenieur, fahrzeugsicherheit, passive sicherheit, cae, fem, fea, strukturanalyse, structural analysis, structures analysis, finite element, occupant safety',
+    focus: 'crash, ls-dyna, crashsimulation, crashberechnung, berechnungsingenieur, fahrzeugsicherheit, passive sicherheit, cae, fem, fea, strukturanalyse, structural analysis, structures analysis, finite element, occupant safety, nvh, festigkeit, ansys, ansa',
     core: 'crash, crashsimulation, crashberechnung, ls-dyna, fahrzeugsicherheit, passive sicherheit, occupant safety',
     skills: '', years: '', boards: 'isaraerospace', limit: 8
   },
@@ -18,6 +20,18 @@ export const presets = {
     core: 'cad, konstrukteur, catia, solidworks, siemens nx', skills: '', years: '', boards: '', limit: 8
   }
 };
+
+const engineeringSkills = ['LS-DYNA', 'ANSA', 'Animator', 'HyperMesh', 'HyperWorks', 'Abaqus', 'ANSYS', 'Nastran',
+  'PAM-CRASH', 'Altair Radioss', 'Oasys PRIMER', 'MIDAS', 'SCALE SDM', 'Python', 'MATLAB', 'Simulink', 'CATIA',
+  'SolidWorks', 'Siemens NX', 'Creo', 'Inventor', 'AutoCAD', 'PTC Windchill', 'Teamcenter', 'GD&T', 'Euro NCAP',
+  'FMVSS', 'CFD', 'NVH', 'FEA', 'FEM', 'Crash Simulation', 'Crashsimulation', 'Fahrzeugsicherheit',
+  'Passive Sicherheit', 'Strukturmechanik', 'Structural Analysis', 'Mechanical Design'];
+
+export function masterSkillCoverage(description, masterText, confirmed = '') {
+  const mentioned = makeMatcher(description);
+  const requested = [...new Set([...engineeringSkills, ...list(confirmed)])].filter(mentioned);
+  return coverage(requested, `${masterText}\n${confirmed}`);
+}
 
 const fold = value => String(value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/g, 'ss').replace(/[‐‑–—]/g, '-');
 export const list = value => [...new Set(String(value ?? '').split(/[,\n]+/).map(x => x.trim()).filter(Boolean))];
@@ -45,13 +59,16 @@ export function rank(job, profile) {
   const titleHits = focus.filter(x => includes(title, x));
   const jdHits = focus.filter(x => includes(jd, x));
   const exact = core.filter(x => includes(title, x) || includes(jd, x));
-  const skills = list(profile.skills).filter(x => includes(jd, x));
+  const cvEvidence = profile.masterText ? masterSkillCoverage(job.description, profile.masterText, profile.skills) : null;
+  const evidenceLabel = profile.masterEvidenceLabel || 'CV';
+  const skills = cvEvidence?.matched ?? list(profile.skills).filter(x => includes(jd, x));
   const reasons = [];
   let score = Math.min(42, titleHits.length * 22) + Math.min(29, jdHits.length * 8) + Math.min(20, exact.length * 10) + Math.min(20, skills.length * 7);
   reasons.push(titleHits.length ? `Title keywords: ${titleHits.join(', ')}` : 'No title keywords matched');
   reasons.push(jdHits.length ? `Description keywords: ${jdHits.join(', ')}` : 'No description keywords matched');
-  if (skills.length) reasons.push(`Your skills mentioned in the description: ${skills.join(', ')}`);
-  if (!skills.length) reasons.push(profile.skills ? 'No profile skills matched in the available text' : 'Add verified skills to assess your experience');
+  if (skills.length) reasons.push(`${cvEvidence ? `Skills in the saved ${evidenceLabel} or profile` : 'Your skills mentioned in the description'}: ${skills.join(', ')}`);
+  if (cvEvidence?.missing.length) reasons.push(`Listed skills without evidence in the saved ${evidenceLabel} or profile: ${cvEvidence.missing.slice(0, 8).join(', ')}`);
+  if (!skills.length) reasons.push(profile.skills || cvEvidence ? 'No verified skills matched in the available text' : 'Load your master CV or add verified skills to assess your experience');
   const text = fold(`${job.title} ${job.contract || ''} ${job.description}`);
   const full = /\b(vollzeit|full[ -]time)\b/.test(text);
   const flex = /\b(teilzeit|part[ -]time|freelanc\w*|freiberuf\w*|selbststandig)\b/.test(text);

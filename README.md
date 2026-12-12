@@ -1,4 +1,4 @@
-# JobCraft 2.0 · v0.0.2
+# JobCraft 2.0 · v0.0.3
 
 The [published website](https://srikanth-aryasomayajula.github.io/JobCraft_2.0/) searches public job feeds directly from the browser. Choose a search profile, click **Search Live Jobs**, and open a listing’s **Keyword And Description Matches**. The match percentage represents rule-based fit. Source dates appear as posted, updated, or unavailable according to the provider’s metadata.
 
@@ -13,6 +13,7 @@ The launcher uses `Documents\Applications` by default, based on the Windows Docu
 - **Greenhouse** searches selected employer boards through its [public Job Board API](https://developers.greenhouse.io/job-board.html).
 - **SmartRecruiters** searches the public ALTEN and Bosch boards by default, then retrieves relevant descriptions and published dates. You can edit the employer tokens in Profiles. [Public Posting API](https://developers.smartrecruiters.com/docs/posting-api)
 - **Aiploya** provides a public syndicated feed for Germany, Austria and Switzerland. [Public job feed](https://aiploya.com/en/job-board-api)
+- **Arbeitnow** reads up to four pages of the German job feed. **Ashby** and **Lever** add selected employers from the career-ops directory. The broad results view shows every deduplicated ad returned by the configured sources. The shortlist stays capped. [Upstream components and licenses](third-party/README.md)
 - **Jooble** adds regional coverage in the private workspace with a country-specific API key such as `JOOBLE_KEY_DE`. It supplies excerpts for ranking and the option to add the full description. [Jooble REST API](https://jooblehelpcenter.freshdesk.com/en/support/solutions/articles/60001448238-rest-api-documentation)
 
 Search results depend on advertised vacancies and which sources are available. Add a listing manually when a portal has no authorized feed. The shortlist is capped by profile. For German descriptions, **Translate Into English** uses the browser’s local Translator API when available, or configured local Ollama. Some browsers require downloading the translation model first. Prepared applications keep the original job description. Run automatic refresh by selecting a refresh interval in Profiles and keeping the tab open.
@@ -23,7 +24,7 @@ Search results depend on advertised vacancies and which sources are available. A
 
 1. Open **Profiles → Applicant And Master Documents** in the private workspace.
 2. Open each Overleaf project and select **File → Download as source (.zip)**. Upload the four source ZIPs into their corresponding slots in JobCraft. Pick the appropriate main `.tex` file if the app selected a different one. Overleaf requires access to the project. JobCraft uses the exported source and keeps master files in private browser storage. [Overleaf export guide](https://docs.overleaf.com/managing-projects-and-files/downloading-a-project)
-3. Upload your combined **Supporting PDF**. Set your full name and preferred filename name in the applicant settings. You can replace masters or the supporting PDF later.
+3. Use **Edit Saved LaTeX** to update a source file. Changes carry forward to new applications. Upload **German Supporting Documents** and **English Supporting Documents** separately. The application package automatically includes the saved PDFs for its selected language.
 
 ## Prepare And Record An Application
 

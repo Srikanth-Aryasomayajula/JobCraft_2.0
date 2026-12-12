@@ -2,10 +2,17 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { applicationPath, documentName, presets, rank, safeLink, shortlist, tailor, tailorDocument } from '../public/core.js';
+import { applicationPath, documentName, masterSkillCoverage, presets, rank, safeLink, shortlist, tailor, tailorDocument } from '../public/core.js';
 import { workbook, zip } from '../public/export.js';
 import { applyReview, portalLinks, portalSource, proposalGrounded, reviewPlan } from '../public/changes.js';
 import { samples } from './fixtures.mjs';
+
+test('compares engineering requirements against evidence from the saved master', () => {
+  const evidence = masterSkillCoverage('Vehicle FEA with LS-DYNA and Abaqus. CATIA is a plus.', 'Built LS-DYNA models and used CATIA.');
+  assert.ok(evidence.matched.includes('LS-DYNA'));
+  assert.ok(evidence.matched.includes('CATIA'));
+  assert.ok(evidence.missing.includes('Abaqus'));
+});
 
 const crash = { ...presets.crash, skills: 'LS-DYNA, ANSA', years: '4' };
 
